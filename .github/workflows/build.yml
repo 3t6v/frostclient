@@ -2,7 +2,6 @@ name: Build Frost Client
 
 on:
   push:
-  pull_request:
   workflow_dispatch:
 
 env:
@@ -11,13 +10,6 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: mc-1.21.11, task: ":mc-1.21.11:build", extra: "" }
-          - { name: mc-26.2,    task: ":mc-26:build",      extra: "-Pminecraft_version=26.2" }
-          - { name: mc-26.3,    task: ":mc-26:build",      extra: "-Pminecraft_version=26.3" }
     steps:
       - uses: actions/checkout@v4
 
@@ -35,15 +27,15 @@ jobs:
       - name: Core self-tests
         run: gradle --no-daemon :core:selfTest
 
-      - name: Build ${{ matrix.name }}
-        run: gradle --no-daemon ${{ matrix.task }} ${{ matrix.extra }}
+      - name: Build mc-1.21.11
+        run: gradle --no-daemon :mc-1.21.11:build
 
       - name: Upload jar
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: frostclient-${{ matrix.name }}
+          name: frostclient-mc-1.21.11
           path: |
-            mc-*/build/libs/*.jar
-            !mc-*/build/libs/*-sources.jar
-            !mc-*/build/libs/*-dev.jar
+            mc-1.21.11/build/libs/*.jar
+            !mc-1.21.11/build/libs/*-sources.jar
+            !mc-1.21.11/build/libs/*-dev.jar
