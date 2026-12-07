@@ -6,4 +6,4 @@ pluginManagement {
     }
 }
 rootProject.name = 'frostclient'
-include 'core', 'mc-1.21.11', 'mc-26'
+include 'core', 'mc-1.21.11'
