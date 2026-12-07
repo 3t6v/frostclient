@@ -1,12 +1,11 @@
 plugins { id 'java' }
 java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
-// Dependency-free self-tests (no JUnit): ./gradlew :core:selfTest
-sourceSets { test { java { srcDirs = ['src/test/java'] } } }
-tasks.register('selfTest') {
-    dependsOn 'testClasses'
-    doLast {
-        ['dev.frost.core.CoreSelfTest', 'dev.frost.core.HudSelfTest'].each { cls ->
-            exec { commandLine 'java', '-cp', sourceSets.test.runtimeClasspath.asPath, cls }
-        }
+
+['CoreSelfTest', 'HudSelfTest'].each { n ->
+    tasks.register("run${n}", JavaExec) {
+        dependsOn 'testClasses'
+        classpath = sourceSets.test.runtimeClasspath
+        mainClass = "dev.frost.core.${n}"
     }
 }
+tasks.register('selfTest') { dependsOn 'runCoreSelfTest', 'runHudSelfTest' }
