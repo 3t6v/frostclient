@@ -112,7 +112,7 @@ public class HudSelfTest {
         check("drag clamps to origin", h1.x == 0 && h1.y == 0);
         check("release returns element", ed.release() == h1 && ed.release() == null);
 
-        // Toast: top middle, transparent, icon + name
+        // Toast: top middle, transparent, icon + name + amount + game name
         Settings ts = new Settings();
         ToastHud th = new ToastHud(ts);
         PaymentEvent ev = new PaymentEvent(0, "Steve", new BigDecimal("10100000"), Direction.INCOMING,
@@ -121,21 +121,22 @@ public class HudSelfTest {
         Rec t0 = new Rec(); th.render(t0, 1000);
         check("toast starts above the screen", t0.itemPos.get(0)[1] < 0);
         Rec t1 = new Rec(); th.render(t1, 2000);
-        check("toast centered horizontally at rest", t1.itemPos.get(0)[0] == (400 - (16 + 6 + 30)) / 2);
-        check("toast rests at top offset", t1.itemPos.get(0)[1] == ts.toastOffsetY + 2);
+        int textW = "10.1M - Arrow".length() * 6;                       // widest line
+        check("toast centered horizontally at rest", t1.itemPos.get(0)[0] == (400 - (16 + 8 + textW)) / 2);
+        check("toast rests at top offset", t1.itemPos.get(0)[1] == ts.toastOffsetY + (30 - 16) / 2);
         check("toast transparent: no fills by default", t1.fills.isEmpty());
-        check("toast shows only item + name by default", t1.items.get(0).equals("minecraft:arrow")
-            && t1.texts.size() == 1 && t1.texts.get(0).equals("Steve"));
+        check("toast shows icon, name, amount and game name", t1.items.get(0).equals("minecraft:arrow")
+            && t1.texts.size() == 2 && t1.texts.get(0).equals("Steve") && t1.texts.get(1).equals("10.1M - Arrow"));
         Rec t2 = new Rec(); th.render(t2, 1000 + ts.toastDurationMillis - 1);
-        check("toast slides back up at the end", t2.itemPos.get(0)[1] < ts.toastOffsetY + 2);
+        check("toast slides back up at the end", t2.itemPos.get(0)[1] < ts.toastOffsetY + 7);
         Rec t3 = new Rec(); th.render(t3, 1000 + ts.toastDurationMillis);
         check("toast expires", t3.items.isEmpty() && th.activeCount() == 0);
         th.push(ev, 0); th.push(ev, 0); Rec t4 = new Rec(); th.render(t4, 1500);
         check("toasts stack vertically", t4.itemPos.get(0)[1] != t4.itemPos.get(1)[1]);
-        Settings ts2 = new Settings(); ts2.toastShowAmount = true; ts2.toastShowBackground = true;
+        Settings ts2 = new Settings(); ts2.toastShowDetails = false; ts2.toastShowBackground = true;
         ToastHud th2 = new ToastHud(ts2); th2.push(ev, 0);
         Rec t5 = new Rec(); th2.render(t5, 1000);
-        check("optional amount + background", t5.texts.get(0).contains("10.1M") && t5.fills.size() == 1);
+        check("details off = name only; background on", t5.texts.size() == 1 && t5.fills.size() == 1);
 
         // FrostCore wiring end to end
         Path dir = Files.createTempDirectory("frostcore");

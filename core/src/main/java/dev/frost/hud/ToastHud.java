@@ -8,10 +8,10 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 
-/** Payment toasts: slide down from the top middle of the screen, icon + player name. */
+/** Payment toasts: slide down from the top middle. Icon, sender name, and amount + game name. */
 public final class ToastHud extends HudElement {
     private record Toast(PaymentEvent e, long start) {}
-    private static final int H = 20, ICON = 16, PAD = 6, GAP = 4;
+    static final int H = 30, ICON = 16, PAD = 8, GAP = 6;
     private final Settings s;
     private final List<Toast> active = new ArrayList<>();
 
@@ -35,17 +35,24 @@ public final class ToastHud extends HudElement {
             float out = Math.min(1f, (s.toastDurationMillis - age) / (float) Math.max(1, s.toastSlideMillis));
             float p = ease(Math.min(in, out));
 
-            String label = t.e().player();
-            if (s.toastShowAmount) label += "  " + Amounts.format(t.e().amount());
+            String name = t.e().player();
+            String detail = Amounts.format(t.e().amount()) + " - " + t.e().category();
+            int textW = s.toastShowDetails ? Math.max(r.textWidth(name), r.textWidth(detail)) : r.textWidth(name);
             int inner = s.toastShowBackground ? PAD : 0;
-            int boxW = inner * 2 + ICON + PAD + r.textWidth(label);
+            int boxW = inner * 2 + ICON + PAD + textW;
             int x = (r.width() - boxW) / 2;
             int restY = s.toastOffsetY + row * (H + GAP);
             int y = Math.round(restY - (1f - p) * (restY + H));   // starts fully above the screen
 
             if (s.toastShowBackground) r.fill(x, y, x + boxW, y + H, s.toastBackground);
             r.item(t.e().itemId(), x + inner, y + (H - ICON) / 2);
-            r.text(label, x + inner + ICON + PAD, y + (H - 8) / 2, s.toastText, true);
+            int tx = x + inner + ICON + PAD;
+            if (s.toastShowDetails) {
+                r.text(name, tx, y + 6, s.toastText, true);
+                r.text(detail, tx, y + 17, s.toastAccent, true);
+            } else {
+                r.text(name, tx, y + (H - 8) / 2, s.toastText, true);
+            }
             row++;
         }
     }
