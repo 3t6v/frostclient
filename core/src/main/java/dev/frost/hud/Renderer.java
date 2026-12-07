@@ -9,4 +9,7 @@ public interface Renderer {
     int textWidth(String s);
     /** Draw a 16x16 item icon by registry id, e.g. "minecraft:paper". Unknown ids draw paper. */
     void item(String itemId, int x, int y);
+    /** Scale everything drawn until popScale(). Default: no-op (tests). Adapters override. */
+    default void pushScale(float scale) {}
+    default void popScale() {}
 }

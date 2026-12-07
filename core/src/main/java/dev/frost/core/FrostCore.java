@@ -44,6 +44,11 @@ public final class FrostCore {
         catch (RuntimeException e) { logger.accept("Payment handling failed: " + e); }
     }
 
+    public static HudElement element(String id) {
+        for (HudElement e : hud) if (e.id.equals(id)) return e;
+        return null;
+    }
+
     public static void onFrame(long nanos) { fps.onFrame(nanos); }
 
     public static void render(Renderer r) {

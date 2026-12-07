@@ -18,6 +18,7 @@ public final class Settings {
     // FPS HUD
     public boolean fpsEnabled = true;
     public int fpsX = 6, fpsY = 6;
+    public float fpsScale = 1.0f;
     public boolean fpsShowAverage = true;
     public boolean fpsShowOnePercentLow = true;
     public boolean fpsColorByValue = true;

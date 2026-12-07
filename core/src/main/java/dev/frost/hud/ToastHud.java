@@ -26,6 +26,15 @@ public final class ToastHud extends HudElement {
     static float ease(float t) { float u = 1f - t; return 1f - u * u * u; }
 
     @Override public synchronized void render(Renderer r, long now) {
+        if (active.isEmpty()) return;
+        float sc = Math.max(0.25f, s.toastScale);
+        r.pushScale(sc);
+        try { renderScaled(r, now, sc); } finally { r.popScale(); }
+    }
+
+    private void renderScaled(Renderer r, long now, float sc) {
+        int vw = Math.round(r.width() / sc);
+        int offY = Math.round(s.toastOffsetY / sc);
         int row = 0;
         for (Iterator<Toast> it = active.iterator(); it.hasNext(); ) {
             Toast t = it.next();
@@ -40,8 +49,8 @@ public final class ToastHud extends HudElement {
             int textW = s.toastShowDetails ? Math.max(r.textWidth(name), r.textWidth(detail)) : r.textWidth(name);
             int inner = s.toastShowBackground ? PAD : 0;
             int boxW = inner * 2 + ICON + PAD + textW;
-            int x = (r.width() - boxW) / 2;
-            int restY = s.toastOffsetY + row * (H + GAP);
+            int x = (vw - boxW) / 2;
+            int restY = offY + row * (H + GAP);
             int y = Math.round(restY - (1f - p) * (restY + H));   // starts fully above the screen
 
             if (s.toastShowBackground) r.fill(x, y, x + boxW, y + H, s.toastBackground);

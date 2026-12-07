@@ -1,11 +1,11 @@
 plugins { id 'java' }
 java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
 
-['CoreSelfTest', 'HudSelfTest'].each { n ->
+['CoreSelfTest', 'HudSelfTest', 'MenuSelfTest'].each { n ->
     tasks.register("run${n}", JavaExec) {
         dependsOn 'testClasses'
         classpath = sourceSets.test.runtimeClasspath
         mainClass = "dev.frost.core.${n}"
     }
 }
-tasks.register('selfTest') { dependsOn 'runCoreSelfTest', 'runHudSelfTest' }
+tasks.register('selfTest') { dependsOn 'runCoreSelfTest', 'runHudSelfTest', 'runMenuSelfTest' }
