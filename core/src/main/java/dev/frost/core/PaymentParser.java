@@ -23,13 +23,13 @@ public final class PaymentParser {
     public static List<PaymentPattern> defaultPatterns() {
         return List.of(
             PaymentPattern.of("received-paid-you",
-                "^(?<player>\\w{3,16}) (?:paid|sent) you \\$?(?<amount>[0-9][0-9,.]*[KMBT]?)\\b",
+                "^(?<player>\\w{3,16}) (?:paid|sent) you \\$?\\s*(?<amount>[0-9][0-9,.]*[KMBT]?)\\b",
                 Direction.INCOMING),
             PaymentPattern.of("received-from",
-                "received \\$?(?<amount>[0-9][0-9,.]*[KMBT]?) from (?<player>\\w{3,16})",
+                "received \\$?\\s*(?<amount>[0-9][0-9,.]*[KMBT]?) from (?<player>\\w{3,16})",
                 Direction.INCOMING),
             PaymentPattern.of("sent-to",
-                "^you (?:paid|sent) (?<player>\\w{3,16}) \\$?(?<amount>[0-9][0-9,.]*[KMBT]?)\\b",
+                "^you (?:paid|sent) (?<player>\\w{3,16}) \\$?\\s*(?<amount>[0-9][0-9,.]*[KMBT]?)\\b",
                 Direction.OUTGOING));
     }
 
