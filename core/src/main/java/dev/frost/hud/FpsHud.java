@@ -6,7 +6,7 @@ import dev.frost.core.Settings;
 public final class FpsHud extends HudElement {
     private final Settings s; private final FpsStats stats;
 
-    public FpsHud(Settings s, FpsStats stats) { super("fps", s.fpsX, s.fpsY); this.s = s; this.stats = stats; enabled = s.fpsEnabled; }
+    public FpsHud(Settings s, FpsStats stats) { super("fps", s.fpsX, s.fpsY); this.s = s; this.stats = stats; enabled = s.fpsEnabled; name = "FPS Counter"; }
 
     private float sc() { return Math.max(0.25f, s.fpsScale); }
     private String line1() { return "FPS " + Math.round(stats.current()); }

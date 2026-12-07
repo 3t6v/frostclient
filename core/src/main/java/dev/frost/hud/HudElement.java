@@ -5,8 +5,9 @@ public abstract class HudElement {
     public final String id;
     public int x, y;
     public boolean enabled = true;
+    public String name;
 
-    protected HudElement(String id, int x, int y) { this.id = id; this.x = x; this.y = y; }
+    protected HudElement(String id, int x, int y) { this.id = id; this.name = id; this.x = x; this.y = y; }
 
     public abstract int width(Renderer r);
     public abstract int height(Renderer r);

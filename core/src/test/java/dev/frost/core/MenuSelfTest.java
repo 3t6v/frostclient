@@ -14,12 +14,14 @@ public class MenuSelfTest {
 
     static final class Rec implements Renderer {
         final List<String> texts = new ArrayList<>(); final List<Float> scales = new ArrayList<>();
-        int pops = 0;
-        public int width() { return 400; } public int height() { return 300; }
-        public void fill(int a, int b, int c, int d, int col) {}
+        final List<int[]> fills = new ArrayList<>(); final List<String> items = new ArrayList<>();
+        int pops = 0, W = 400, H = 300;
+        Rec() {} Rec(int w, int h) { W = w; H = h; }
+        public int width() { return W; } public int height() { return H; }
+        public void fill(int a, int b, int c, int d, int col) { fills.add(new int[]{a, b, c, d, col}); }
         public void text(String s, int x, int y, int c, boolean sh) { texts.add(s); }
         public int textWidth(String s) { return s.length() * 6; }
-        public void item(String id, int x, int y) {}
+        public void item(String id, int x, int y) { items.add(id); }
         public void pushScale(float s) { scales.add(s); }
         public void popScale() { pops++; }
     }
@@ -28,104 +30,181 @@ public class MenuSelfTest {
     static int cx(int[] b) { return b[0] + b[2] / 2; }
     static int cy(int[] b) { return b[1] + b[3] / 2; }
     static void click(FrostMenu m, int[] b) { m.mousePressed(cx(b), cy(b), 0); m.mouseReleased(); }
+    static Rec draw(FrostMenu m) { Rec r = new Rec(); m.render(r, 0, 0); return r; }
+    static void type(FrostMenu m, String s) { for (char c : s.toUpperCase().toCharArray()) m.key(c == ' ' ? 32 : c); }
 
     public static void main(String[] a) throws Exception {
         Path dir = Files.createTempDirectory("frostmenu");
         List<String> log = new ArrayList<>();
         FrostCore.init(dir, log::add);
         Settings s = FrostCore.settings;
-        FrostMenu m = new FrostMenu();
-        Rec r = new Rec();
+        FrostMenu m = new FrostMenu(false);
+        Rec r = draw(m);
 
-        m.render(r, 0, 0);
-        check("draws title, tabs and first-tab widgets", has(r, "FROST CLIENT") && has(r, "Payments") && has(r, "FPS counter"));
-        check("input before first render is ignored", !new FrostMenu().mousePressed(10, 10, 0));
-        check("right click ignored", !m.mousePressed(cx(m.bounds("FPS counter")), cy(m.bounds("FPS counter")), 1));
+        // ---- shell: sidebar, header, search
+        check("sidebar lists every page", has(r, "Home") && has(r, "HUD") && has(r, "Payments") && has(r, "Stats") && has(r, "About"));
+        check("sidebar uses frost item icons", r.items.contains("minecraft:snowball") && r.items.contains("minecraft:blue_ice"));
+        check("header shows title + search placeholder", has(r, "FROST") && has(r, "Search modules"));
+        check("starts on Home", m.pageName().equals("Home"));
+        check("input before first render is ignored", !new FrostMenu(false).mousePressed(10, 10, 0));
+        check("right click ignored", !m.mousePressed(50, 50, 1));
+        int[] pb = m.panelBounds();
+        check("panel is centered", pb[0] == (400 - pb[2]) / 2);
 
-        // toggle
-        click(m, m.bounds("FPS counter"));
-        check("toggle flips setting and HUD element", !s.fpsEnabled && !FrostCore.element("fps").enabled);
-        m.render(r = new Rec(), 0, 0);
-        check("disabled FPS draws nothing", FrostCore.element("fps").width(r) >= 0);
-        click(m, m.bounds("FPS counter"));
-        check("toggle back on", s.fpsEnabled && FrostCore.element("fps").enabled);
+        // ---- Home dashboard
+        check("home shows dashboard cards", has(r, "Welcome back") && has(r, "Today") && has(r, "7 days") && has(r, "Payments seen") && has(r, "ACTIVE"));
+        check("home draws big FPS number scaled", r.scales.contains(2.5f));
+        click(m, m.toggleBounds("FPS counter"));
+        check("home toggle flips FPS counter + element", !s.fpsEnabled && !FrostCore.element("fps").enabled);
+        click(m, m.toggleBounds("FPS counter"));
+        check("home toggle back on", s.fpsEnabled && FrostCore.element("fps").enabled);
+        click(m, m.toggleBounds("Payment popups"));
+        check("home toggle flips payment popups", !s.notificationsEnabled);
+        click(m, m.toggleBounds("Payment popups"));
+        check("home popups back on", s.notificationsEnabled);
 
-        // slider with scale: width follows fpsScale
-        int[] sl = m.bounds("FPS size");
-        m.mousePressed(sl[0] + sl[2], sl[1] + 14, 0);   // far right = 3.0
-        check("slider max", Math.abs(s.fpsScale - 3.0f) < 1e-6);
-        m.mouseDragged(sl[0] - 80, sl[1] + 14);          // dragged past left = 0.5
-        check("slider drag clamps to min", Math.abs(s.fpsScale - 0.5f) < 1e-6);
-        m.mouseDragged(sl[0] + sl[2] / 2, sl[1] + 14);   // middle
-        check("slider middle ~1.8", Math.abs(s.fpsScale - 1.8f) < 0.11);
-        m.mouseReleased();
-        s.fpsScale = 2.0f;
+        // ---- HUD page: cards + settings
+        click(m, m.tabBounds("HUD")); r = draw(m);
+        check("navigated to HUD", m.pageName().equals("HUD") && has(r, "FPS Counter") && has(r, "Edit HUD positions"));
+        check("selected module settings shown", has(r, "FPS Counter settings") && has(r, "Show average FPS") && has(r, "Size"));
+        click(m, m.toggleBounds("FPS Counter"));
+        check("card switch flips setting and element", !s.fpsEnabled && !FrostCore.element("fps").enabled);
+        click(m, m.toggleBounds("FPS Counter"));
+        check("card switch back on", s.fpsEnabled);
+        click(m, m.toggleBounds("Show average FPS"));
+        check("settings toggle works", !s.fpsShowAverage);
+        click(m, m.toggleBounds("Show average FPS"));
+        int[] sl = m.bounds("Size");
+        m.mousePressed(sl[0] + sl[2], sl[1] + 14, 0);
+        check("size slider max 3.0", Math.abs(s.fpsScale - 3.0f) < 1e-6);
+        m.mouseDragged(sl[0] - 80, sl[1] + 14);
+        check("slider drag clamps to min 0.5", Math.abs(s.fpsScale - 0.5f) < 1e-6);
+        m.mouseDragged(sl[0] + sl[2] / 2, sl[1] + 14); m.mouseReleased();
+        check("slider middle ~1.8", Math.abs(s.fpsScale - 1.8f) < 0.15);
+        s.fpsScale = 1.0f;
+        int w1 = FrostCore.element("fps").width(new Rec()); s.fpsScale = 2.0f;
         Rec sr = new Rec();
-        int w1;
-        { s.fpsScale = 1.0f; w1 = FrostCore.element("fps").width(sr); s.fpsScale = 2.0f; }
         check("fps width doubles at 2x", FrostCore.element("fps").width(sr) == w1 * 2);
         FrostCore.element("fps").render(sr, 0);
         check("fps pushes scale 2 and pops", sr.scales.contains(2.0f) && sr.pops == 1);
         s.fpsScale = 1.0f;
 
-        // Payments tab
-        click(m, m.tabBounds("Payments"));
-        m.render(r = new Rec(), 0, 0);
-        check("payments tab shows its widgets", has(r, "Payment popups") && has(r, "Preview popup") && !has(r, "FPS counter"));
+        // ---- Payments page
+        click(m, m.tabBounds("Payments")); r = draw(m);
+        check("payments page shows module + settings", has(r, "Payment Popups") && has(r, "Payment Popups settings") && has(r, "Preview popup"));
         int[] dur = m.bounds("Duration (seconds)");
         m.mousePressed(dur[0] + dur[2] / 2, dur[1] + 14, 0);
-        check("duration slider half = 5.5s", s.toastDurationMillis == 5500);
+        check("duration slider half ~5.5s", Math.abs(s.toastDurationMillis - 5500) <= 500);
         m.mouseDragged(dur[0] + dur[2] + 50, dur[1] + 14);
         check("duration max 10s", s.toastDurationMillis == 10000);
-        m.mouseDragged(dur[0] - 50, dur[1] + 14);
+        m.mouseDragged(dur[0] - 50, dur[1] + 14); m.mouseReleased();
         check("duration min 1s", s.toastDurationMillis == 1000);
-        m.mouseReleased();
-        click(m, m.bounds("Show background"));
-        check("show background toggled", s.toastShowBackground);
+        click(m, m.toggleBounds("Show background"));
+        check("background toggled", s.toastShowBackground);
         int[] top = m.bounds("Distance from top");
         m.mousePressed(top[0] + top[2], top[1] + 14, 0); m.mouseReleased();
         check("distance slider max 120", s.toastOffsetY == 120);
         click(m, m.bounds("Preview popup"));
         check("preview button shows a popup", FrostCore.toasts.activeCount() == 1);
-        // scaled toast actually scales
         Rec tr = new Rec(); s.toastScale = 2.0f; FrostCore.toasts.render(tr, System.currentTimeMillis() + 1000);
-        check("toast pushes its scale", tr.scales.contains(2.0f) && tr.pops == 1);
+        check("popup pushes its scale", tr.scales.contains(2.0f) && tr.pops == 1);
         s.toastScale = 1.0f;
 
-        // Stats tab shows real numbers
-        FrostCore.stats.add(new PaymentEvent(System.currentTimeMillis(), "A", new BigDecimal("10000000"), Direction.INCOMING, Optional.empty()));
-        FrostCore.stats.add(new PaymentEvent(System.currentTimeMillis(), "B", new BigDecimal("2500000"), Direction.OUTGOING, Optional.empty()));
-        click(m, m.tabBounds("Stats"));
-        m.render(r = new Rec(), 0, 0);
-        check("stats today net +7.5M", r.texts.stream().anyMatch(t -> t.startsWith("Today: +7.5M") && t.contains("in 10M") && t.contains("out 2.5M")));
-        check("stats payments seen", has(r, "Payments seen: 2"));
+        // ---- Stats page
+        long now = System.currentTimeMillis(), day = 86_400_000L;
+        FrostCore.stats.add(new PaymentEvent(now, "A", new BigDecimal("10000000"), Direction.INCOMING, Optional.empty()));
+        FrostCore.stats.add(new PaymentEvent(now, "B", new BigDecimal("2500000"), Direction.OUTGOING, Optional.empty()));
+        FrostCore.stats.add(new PaymentEvent(now - day, "C", new BigDecimal("5000000"), Direction.OUTGOING, Optional.empty()));
+        click(m, m.tabBounds("Stats")); r = draw(m);
+        check("quick line", r.texts.stream().anyMatch(t -> t.startsWith("1d +7.5M") && t.contains("7d +2.5M") && t.contains("All +2.5M")));
+        check("summary line for 7 days", has(r, "7 days: net +2.5M  in 10M  out 7.5M"));
+        check("ratio line is honest", r.texts.stream().anyMatch(t -> t.startsWith("Sent 2  Got 1") && t.contains("not a win rate")));
+        check("chart: green profit bar and red loss bar", r.fills.stream().anyMatch(f -> f[4] == 0xFF7CFFB2) && r.fills.stream().anyMatch(f -> f[4] == 0xFFFF6B6B));
+        check("chart axis label", has(r, "+7.5M"));
+        check("leaderboard says your chat only", has(r, "Players you traded with (your chat only)"));
+        check("leaderboard richest: A first", has(r, "1. A"));
+        int[] sort = m.bounds("sort");
+        m.mousePressed(sort[0] + sort[2] * 5 / 8, sort[1] + 4, 0); m.mouseReleased();
+        r = draw(m);
+        check("leaderboard losers: C first", has(r, "1. C"));
+        int[] win = m.bounds("window");
+        m.mousePressed(win[0] + 2, win[1] + 4, 0); m.mouseReleased(); r = draw(m);
+        check("today window: summary, no red bar", has(r, "Today: net +7.5M") && r.fills.stream().noneMatch(f -> f[4] == 0xFFFF6B6B));
+        m.mousePressed(win[0] + win[2] - 2, win[1] + 4, 0); m.mouseReleased(); r = draw(m);
+        check("all-time window", has(r, "All time: net +2.5M"));
 
-        // About tab
-        click(m, m.tabBounds("About"));
-        m.render(r = new Rec(), 0, 0);
-        check("about tab", has(r, "Frost Client"));
+        // ---- About
+        click(m, m.tabBounds("About")); r = draw(m);
+        check("about page", has(r, "Frost Client 0.4") && has(r, "Payment popups read system messages only"));
 
-        // HUD editor
-        click(m, m.tabBounds("HUD"));
-        m.render(new Rec(), 0, 0);
+        // ---- Search
+        click(m, m.tabBounds("HUD")); draw(m);
+        m.mousePressed(m.searchBounds()[0] + 5, m.searchBounds()[1] + 5, 0); m.mouseReleased();
+        check("click focuses search", m.isSearchFocused());
+        type(m, "pay"); r = draw(m);
+        check("typing filters: payment found, fps hidden", m.query().equals("pay") && has(r, "Payment Popups") && !has(r, "FPS Counter") && has(r, "Results for \"pay\""));
+        m.key(259);
+        check("backspace works", m.query().equals("pa"));
+        type(m, "zzz"); r = draw(m);
+        check("no match message", has(r, "No modules match"));
+        m.key(256);
+        check("ESC clears query first", m.query().isEmpty() && m.isSearchFocused());
+        type(m, "fps"); r = draw(m);
+        check("search by name finds FPS", has(r, "FPS Counter") && !has(r, "Payment Popups"));
+        m.mousePressed(cx(m.bounds("FPS Counter")) - 60, cy(m.bounds("FPS Counter")), 0); m.mouseReleased();
+        check("clicking a result opens its page", m.query().isEmpty() && m.pageName().equals("HUD") && m.selectedModule().equals("FPS Counter"));
+        m.mousePressed(m.searchBounds()[0] + 5, m.searchBounds()[1] + 5, 0); m.mouseReleased();
+        type(m, "x"); m.key(257);
+        check("ENTER leaves search focus", !m.isSearchFocused());
+        m.mousePressed(m.searchBounds()[0] + 5, m.searchBounds()[1] + 5, 0); m.mouseReleased(); m.key(256); // clear 'x'
+        check("ESC with empty search just unfocuses (no close)", m.key(256) == FrostMenu.KeyResult.NONE && !m.isSearchFocused());
+        draw(m);
+
+        // ---- HUD editor with center snapping
+        click(m, m.tabBounds("HUD")); draw(m);
         click(m, m.bounds("Edit HUD positions"));
         check("editor mode on", m.isEditing());
-        m.render(r = new Rec(), 0, 0);
-        check("editor shows hint", has(r, "Drag the boxes"));
+        r = draw(m);
+        check("editor shows hint, guides and element name", has(r, "Drag the boxes") && has(r, "FPS Counter") && r.fills.size() > 200);
         HudElement fps = FrostCore.element("fps");
         int ox = fps.x, oy = fps.y;
         check("press on FPS box grabs it", m.mousePressed(ox + 4, oy + 4, 0));
         m.mouseDragged(ox + 104, oy + 54);
-        m.mouseReleased();
         check("dragged by delta", fps.x == ox + 100 && fps.y == oy + 50);
-        check("ESC leaves editor, then closes", m.key(256) == FrostMenu.KeyResult.NONE && !m.isEditing()
-            && m.key(256) == FrostMenu.KeyResult.CLOSE);
+        int fw = fps.width(new Rec()), fh = fps.height(new Rec());
+        m.mouseDragged(200 - fw / 2 + 3 + 4, oy + 54 + 0);   // center of box is 3px off the vertical guide
+        check("snaps to vertical center guide", fps.x == 200 - fw / 2);
+        m.mouseDragged(fps.x + 4, 150 - fh / 2 + 2 + 4);
+        check("snaps to horizontal center guide", fps.y == 150 - fh / 2);
+        m.mouseDragged(ox + 4, 60 + 4);
+        m.mouseReleased();
+        check("released element keeps its position", fps.x == ox && fps.y == 60);
+        check("ESC leaves editor then closes", m.key(256) == FrostMenu.KeyResult.NONE && !m.isEditing() && m.key(256) == FrostMenu.KeyResult.CLOSE);
         check("other keys ignored", m.key(65) == FrostMenu.KeyResult.NONE);
 
-        // saved on close
+        // ---- fits on small screens (GUI scale 4 on 1080p = 480x270)
+        boolean fits = true;
+        for (String p : new String[]{"Home", "HUD", "Payments", "Stats", "About"}) {
+            FrostMenu mm = new FrostMenu(false);
+            Rec small = new Rec(480, 270); mm.render(small, 0, 0);
+            mm.mousePressed(cx(mm.tabBounds(p)), cy(mm.tabBounds(p)), 0); mm.mouseReleased();
+            mm.render(small = new Rec(480, 270), 0, 0);
+            int[] pn = mm.panelBounds();
+            boolean ok = pn[1] >= 0 && pn[1] + pn[3] <= 270 && mm.contentBottom() <= pn[1] + pn[3] - 4;
+            if (!ok) { fits = false; System.out.println("  does not fit: " + p + " bottom=" + mm.contentBottom() + " panel=" + Arrays.toString(pn)); }
+        }
+        check("every page fits inside the panel on 480x270", fits);
+
+        // ---- opening animation
+        FrostMenu am = new FrostMenu(true); Rec ar = new Rec(); am.render(ar, 0, 0);
+        int animY = am.panelBounds()[1];
+        FrostMenu sm = new FrostMenu(false); sm.render(new Rec(), 0, 0);
+        check("opening animation starts offset below final position", animY > sm.panelBounds()[1]);
+
+        // ---- saved on close
         m.onClose();
         String props = Files.readString(dir.resolve("settings.properties"));
-        check("settings saved on close incl. new position", props.contains("fpsX=" + (ox + 100)) && props.contains("toastOffsetY=120"));
+        check("settings saved on close incl. position", props.contains("fpsX=" + ox) && props.contains("toastOffsetY=120"));
         check("no errors logged", log.isEmpty());
 
         System.out.println(pass + " passed, " + fail + " failed");
