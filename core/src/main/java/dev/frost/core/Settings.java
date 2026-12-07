@@ -13,6 +13,8 @@ public final class Settings {
     public int toastAccent = 0xFF7FD6FF;       // icy blue
     public int toastText = 0xFFFFFFFF;
     public int dedupWindowMillis = 1500;
+    public boolean toastShowBackground = false;  // transparent by default: icon + name only
+    public boolean toastShowAmount = false;      // set true to also show e.g. "10M" next to the name
     // FPS HUD
     public boolean fpsEnabled = true;
     public int fpsX = 6, fpsY = 6;

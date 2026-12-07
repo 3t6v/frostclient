@@ -33,12 +33,16 @@ public final class PaymentParser {
                 Direction.OUTGOING));
     }
 
-    /** The example rule set from the spec: 10.0M paper, 10.1M arrow, 10.2M blackjack. */
+    /**
+     * Works for any amount of 1M or more, by the decimal ending in millions:
+     * whole millions (10M, 25M, 100M) = Paper, x.1M = Arrow, x.2M = Blackjack.
+     * Anything else (250K, 7.3M ...) still shows a toast, with the paper icon.
+     */
     public static List<PaymentRule> defaultRules() {
         return List.of(
-            PaymentRule.exact("paper", "Paper", "minecraft:paper", "10M"),
-            PaymentRule.exact("arrow", "Arrow", "minecraft:arrow", "10.1M"),
-            PaymentRule.exact("blackjack", "Blackjack", "minecraft:diamond", "10.2M"));
+            PaymentRule.fractionSuffix("paper", "Paper", "minecraft:paper", "0", "1M"),
+            PaymentRule.fractionSuffix("arrow", "Arrow", "minecraft:arrow", "0.1", "1M"),
+            PaymentRule.fractionSuffix("blackjack", "Blackjack", "minecraft:diamond", "0.2", "1M"));
     }
 
     public Optional<PaymentEvent> parse(String rawLine, long nowMillis) {

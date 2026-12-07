@@ -8,10 +8,10 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 
-/** Slide-in payment toasts, stacked from the top-right corner. */
+/** Payment toasts: slide down from the top middle of the screen, icon + player name. */
 public final class ToastHud extends HudElement {
     private record Toast(PaymentEvent e, long start) {}
-    private static final int W = 170, H = 34, GAP = 4;
+    private static final int H = 20, ICON = 16, PAD = 6, GAP = 4;
     private final Settings s;
     private final List<Toast> active = new ArrayList<>();
 
@@ -20,7 +20,7 @@ public final class ToastHud extends HudElement {
     public synchronized void push(PaymentEvent e, long nowMillis) { active.add(new Toast(e, nowMillis)); }
     public synchronized int activeCount() { return active.size(); }
 
-    @Override public int width(Renderer r) { return 0; }    // positioned by offsets, not draggable
+    @Override public int width(Renderer r) { return 0; }    // positioned automatically, not draggable
     @Override public int height(Renderer r) { return 0; }
 
     static float ease(float t) { float u = 1f - t; return 1f - u * u * u; }
@@ -34,14 +34,18 @@ public final class ToastHud extends HudElement {
             float in = Math.min(1f, age / (float) Math.max(1, s.toastSlideMillis));
             float out = Math.min(1f, (s.toastDurationMillis - age) / (float) Math.max(1, s.toastSlideMillis));
             float p = ease(Math.min(in, out));
-            int w = Math.round(W * s.toastScale), h = Math.round(H * s.toastScale);
-            int x = Math.round(r.width() - s.toastOffsetX - w * p);
-            int y = s.toastOffsetY + row * (h + GAP);
-            r.fill(x, y, x + w, y + h, s.toastBackground);
-            r.fill(x, y, x + 2, y + h, s.toastAccent);
-            r.item(t.e().itemId(), x + 8, y + (h - 16) / 2);
-            r.text(t.e().player(), x + 30, y + 6, s.toastText, true);
-            r.text(Amounts.format(t.e().amount()) + " - " + t.e().category(), x + 30, y + 18, s.toastAccent, true);
+
+            String label = t.e().player();
+            if (s.toastShowAmount) label += "  " + Amounts.format(t.e().amount());
+            int inner = s.toastShowBackground ? PAD : 0;
+            int boxW = inner * 2 + ICON + PAD + r.textWidth(label);
+            int x = (r.width() - boxW) / 2;
+            int restY = s.toastOffsetY + row * (H + GAP);
+            int y = Math.round(restY - (1f - p) * (restY + H));   // starts fully above the screen
+
+            if (s.toastShowBackground) r.fill(x, y, x + boxW, y + H, s.toastBackground);
+            r.item(t.e().itemId(), x + inner, y + (H - ICON) / 2);
+            r.text(label, x + inner + ICON + PAD, y + (H - 8) / 2, s.toastText, true);
             row++;
         }
     }

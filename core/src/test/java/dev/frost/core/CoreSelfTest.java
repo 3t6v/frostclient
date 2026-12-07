@@ -32,7 +32,14 @@ public class CoreSelfTest {
         check("10.1M arrow", p.classify(bd("10100000")).get().category().equals("Arrow"));
         check("10.2M blackjack", p.classify(bd("10200000")).get().category().equals("Blackjack"));
         check("10.15M unmatched", p.classify(bd("10150000")).isEmpty());
-        check("1M unmatched", p.classify(bd("1000000")).isEmpty());
+        check("250K below 1M: no category", p.classify(bd("250000")).isEmpty());
+        check("any whole million is paper", p.classify(bd("3000000")).get().category().equals("Paper")
+            && p.classify(bd("45000000")).get().category().equals("Paper")
+            && p.classify(bd("100000000")).get().category().equals("Paper"));
+        check("7.1M arrow, 7.2M blackjack, 130.1M arrow", p.classify(bd("7100000")).get().category().equals("Arrow")
+            && p.classify(bd("7200000")).get().category().equals("Blackjack")
+            && p.classify(bd("130100000")).get().category().equals("Arrow"));
+        check("7.3M no rule", p.classify(bd("7300000")).isEmpty());
 
         // --- chat parsing, incl. color codes and several formats
         long t = 1_000_000L;
@@ -46,8 +53,16 @@ public class CoreSelfTest {
         Optional<PaymentEvent> e3 = p.parse("You paid Notch $10.2M", t);
         check("outgoing format", e3.isPresent() && e3.get().direction() == Direction.OUTGOING
             && e3.get().category().equals("Blackjack"));
+        Optional<PaymentEvent> e4 = p.parse("MMG5L paid you $ 10M", t);
+        check("real DonutSMP line: space after $", e4.isPresent() && e4.get().player().equals("MMG5L")
+            && e4.get().category().equals("Paper") && e4.get().itemId().equals("minecraft:paper"));
+        check("no-space variant still works", p.parse("MMG5L paid you $10M", t).isPresent());
         check("chat noise ignored", p.parse("<Steve> hello 10M", t).isEmpty());
-        check("unknown amount still a plain payment", p.parse("Bob paid you $3M", t).get().category().equals("Payment"));
+        check("unmatched amount still gives a toast event with paper icon",
+            p.parse("Bob paid you $250K", t).get().category().equals("Payment")
+            && p.parse("Bob paid you $250K", t).get().itemId().equals("minecraft:paper")
+            && p.parse("Bob paid you $ 7.3M", t).get().itemId().equals("minecraft:paper"));
+        check("25M parses as paper", p.parse("MMG5L paid you $ 25M", t).get().category().equals("Paper"));
 
         // --- fraction-suffix rule: any N.1M, at least 1M
         PaymentParser fp = new PaymentParser(PaymentParser.defaultPatterns(),
