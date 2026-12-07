@@ -1,0 +1,12 @@
+plugins { id 'net.fabricmc.fabric-loom' version '1.15-SNAPSHOT' }   // non-remapping Loom for 26.x
+version = "0.2.0+mc${project.minecraft_version}"
+base { archivesName = 'frostclient' }
+java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }
+sourceSets { main { java { srcDir '../core/src/main/java' } } }
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    // no mappings block: 26.x is unobfuscated
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_base}+${project.minecraft_version}"
+}
+processResources { inputs.property 'version', project.version; filesMatching('fabric.mod.json') { expand 'version': project.version } }
