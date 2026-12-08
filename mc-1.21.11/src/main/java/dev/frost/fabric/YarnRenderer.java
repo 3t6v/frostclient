@@ -85,10 +85,10 @@ final class YarnRenderer implements Renderer {
 
     public void dot(float cx, float cy, float radius, int argb) {
         float f = f();
-        int d = Math.max(4, Math.round(2 * radius * f));
-        if ((d & 1) == 1) d++;                                   // sprite size is 2R+2: always even
-        int r = (d - 2) / 2;
-        int X = Math.round(cx * f - d / 2f), Y = Math.round(cy * f - d / 2f);
+        int diameter = Math.max(4, Math.round(2 * radius * f));
+        final int d = (diameter & 1) == 1 ? diameter + 1 : diameter;   // sprite size is 2R+2: always even
+        final int r = (d - 2) / 2;
+        final int X = Math.round(cx * f - d / 2f), Y = Math.round(cy * f - d / 2f);
         deviceSpace(() -> ctx.drawTexture(RenderPipelines.GUI_TEXTURED, sprite(r), X, Y, 0f, 0f, d, d, d, d, d, d, argb));
     }
 
