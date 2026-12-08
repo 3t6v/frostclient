@@ -33,7 +33,7 @@ public abstract class PillHud extends HudElement {
     @Override public final void render(Renderer r, long now) {
         if (!enabled) return;
         float sc = sc();
-        if (x < 0) x = Math.max(0, r.width() - width(r) - 6);        // default: top-right corner until the user moves it
+        resolveAutoRight(r);                                         // default: right edge until the user moves it
         int vx = Math.round(x / sc), vy = Math.round(y / sc);
         r.pushScale(sc);
         try {

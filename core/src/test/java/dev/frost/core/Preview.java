@@ -46,6 +46,26 @@ public class Preview {
         PreviewRenderer ig = new PreviewRenderer(480, 270, 3);
         FrostCore.render(ig);
         ig.save("/tmp/preview/6_ingame.png");
+        // ---- combat pack
+        FrostCore.state.inWorld = true; FrostCore.state.x = 128.4; FrostCore.state.y = 64; FrostCore.state.z = -40.7; FrostCore.state.pingMs = 42;
+        FrostCore.state.forward = true; FrostCore.state.jump = true; FrostCore.state.leftDown = true; FrostCore.state.sprint = true;
+        FrostCore.state.armor[0] = new ArmorPiece("head", "minecraft:diamond_helmet", 60, 363);
+        FrostCore.state.armor[1] = new ArmorPiece("chest", "minecraft:diamond_chestplate", 200, 528);
+        FrostCore.state.armor[2] = new ArmorPiece("legs", "minecraft:iron_leggings", 200, 225);
+        FrostCore.state.armor[3] = new ArmorPiece("feet", "minecraft:netherite_boots", 420, 481);
+        for (int i = 0; i < 9; i++) FrostCore.cpsLeft.click(System.currentTimeMillis() - i * 100);
+        for (int i = 0; i < 4; i++) FrostCore.cpsRight.click(System.currentTimeMillis() - i * 200);
+        FrostCore.settings.crosshairEnabled = true; FrostCore.element("crosshair").enabled = true;
+        FrostCore.settings.crosshairStyle = 0; FrostCore.settings.crosshairDot = true; FrostCore.settings.crosshairColor = 0xFF7CC4FF; FrostCore.settings.crosshairGap = 3;
+        FrostCore.element("coords").enabled = true; FrostCore.element("ping").enabled = true;
+        FrostCore.settings.coordsEnabled = true; FrostCore.settings.pingEnabled = true;
+        FrostMenu m2 = new FrostMenu(false);
+        PreviewRenderer pr0 = new PreviewRenderer(480, 270, 3); m2.render(pr0, 0, 0);
+        click(m2, m2.tabBounds("Combat")); shot(m2, "7_combat", 0, 0);
+        click(m2, m2.bounds("Crosshair")); shot(m2, "8_crosshair", 0, 0);
+        PreviewRenderer ig2 = new PreviewRenderer(480, 270, 3);
+        FrostCore.render(ig2);
+        ig2.save("/tmp/preview/9_ingame2.png");
         System.out.println("ok");
     }
 }

@@ -23,4 +23,6 @@ public final class FpsHud extends PillHud {
     }
 
     static int colorFor(double fps) { return fps >= 60 ? 0xFF7CFFB2 : fps >= 30 ? 0xFFFFE066 : 0xFFFF6B6B; }
+
+    @Override public void saveTo(Settings st) { st.fpsX = x; st.fpsY = y; st.fpsEnabled = enabled; }
 }

@@ -13,4 +13,6 @@ public final class FrameTimeHud extends PillHud {
     @Override protected String value() { double f = stats.current(); return f <= 0 ? "0" : String.valueOf(Math.round(1000.0 / f)); }
     @Override protected String unit() { return "ms"; }
     @Override protected float scale() { return s.frameTimeScale; }
+
+    @Override public void saveTo(Settings st) { st.frameTimeX = x; st.frameTimeY = y; st.frameTimeEnabled = enabled; }
 }

@@ -42,7 +42,7 @@ public class MenuSelfTest {
         Rec r = draw(m);
 
         // ---- shell: sidebar, header, search
-        check("sidebar lists every page", has(r, "Home") && has(r, "HUD") && has(r, "Payments") && has(r, "Stats") && has(r, "About"));
+        check("sidebar lists every page", has(r, "Home") && has(r, "Combat") && has(r, "HUD") && has(r, "Payments") && has(r, "Stats") && has(r, "About"));
         check("sidebar has logo, version and section labels", has(r, "Frost Client") && has(r, "Version 0.4") && has(r, "MODULES") && has(r, "CLIENT"));
         check("header shows title + search placeholder", has(r, "Search for"));
         check("starts on Home", m.pageName().equals("Home"));
@@ -52,7 +52,7 @@ public class MenuSelfTest {
         check("panel is centered", pb[0] == (400 - pb[2]) / 2);
 
         // ---- Home dashboard
-        check("home shows greeting + dashboard cards", has(r, "Good ") && has(r, "MODULES") && has(r, "ACTIVE") && has(r, "TODAY") && has(r, "PAYMENTS") && has(r, "of 4 active"));
+        check("home shows greeting + dashboard cards", has(r, "Good ") && has(r, "MODULES") && has(r, "ACTIVE") && has(r, "TODAY") && has(r, "PAYMENTS") && has(r, "of 10 active"));
         check("home draws big FPS number scaled", r.scales.contains(1.9f));
         click(m, m.toggleBounds("FPS Counter"));
         check("home toggle flips FPS counter + element", !s.fpsEnabled && !FrostCore.element("fps").enabled);
@@ -63,20 +63,17 @@ public class MenuSelfTest {
         click(m, m.toggleBounds("Payment Popups"));
         check("home popups back on", s.notificationsEnabled);
 
-        // ---- HUD page: cards + settings
+        // ---- HUD page: cards, then a module's own settings page
         click(m, m.tabBounds("HUD")); r = draw(m);
-        check("navigated to HUD: three module cards", m.pageName().equals("HUD") && has(r, "FPS Counter") && has(r, "Frame Time") && has(r, "Clock") && has(r, "Edit HUD positions"));
-        check("selected module settings shown", has(r, "FPS Counter settings") && has(r, "Show average FPS") && has(r, "Size"));
-        click(m, m.bounds("Frame Time")); r = draw(m);
-        check("clicking a card body selects it and shows its settings", m.selectedModule().equals("Frame Time") && has(r, "Frame Time settings"));
+        check("HUD page: five module cards + edit button", m.pageName().equals("HUD") && has(r, "FPS Counter") && has(r, "Frame Time")
+            && has(r, "Clock") && has(r, "Coordinates") && has(r, "Ping") && has(r, "Edit HUD positions") && !has(r, "Show average FPS"));
         click(m, m.toggleBounds("Frame Time"));
-        check("frame time switch flips setting and element", !s.frameTimeEnabled && !FrostCore.element("frametime").enabled);
+        check("card switch flips frame time setting and element", !s.frameTimeEnabled && !FrostCore.element("frametime").enabled);
         click(m, m.toggleBounds("Frame Time"));
+        check("card switch back on", s.frameTimeEnabled && FrostCore.element("frametime").enabled);
         click(m, m.bounds("FPS Counter")); r = draw(m);
-        click(m, m.toggleBounds("FPS Counter"));
-        check("card switch flips setting and element", !s.fpsEnabled && !FrostCore.element("fps").enabled);
-        click(m, m.toggleBounds("FPS Counter"));
-        check("card switch back on", s.fpsEnabled);
+        check("clicking a card body opens its settings page", m.selectedModule().equals("FPS Counter") && has(r, "FPS Counter settings")
+            && has(r, "Back") && has(r, "Show average FPS") && has(r, "Size") && !has(r, "Frame Time"));
         click(m, m.toggleBounds("Show average FPS"));
         check("settings toggle works", !s.fpsShowAverage);
         click(m, m.toggleBounds("Show average FPS"));
@@ -94,10 +91,57 @@ public class MenuSelfTest {
         FrostCore.element("fps").render(sr, 0);
         check("fps pushes scale 2 and pops", sr.scales.contains(2.0f) && sr.pops == 1);
         s.fpsScale = 1.0f;
+        click(m, m.bounds("Back")); r = draw(m);
+        check("Back returns to the card grid", m.selectedModule().isEmpty() && has(r, "Frame Time") && !has(r, "Show average FPS"));
+
+        // ---- Combat page + crosshair editor
+        click(m, m.tabBounds("Combat")); r = draw(m);
+        check("combat page: four cards", m.pageName().equals("Combat") && has(r, "Crosshair") && has(r, "Keystrokes") && has(r, "CPS Counter") && has(r, "Armor Status"));
+        click(m, m.toggleBounds("Crosshair"));
+        check("crosshair switch enables element", s.crosshairEnabled && FrostCore.element("crosshair").enabled);
+        click(m, m.bounds("Crosshair")); r = draw(m);
+        check("crosshair editor: preview, presets, style, color, sliders, toggles",
+            has(r, "Preview") && has(r, "Classic") && has(r, "Frost") && has(r, "Size") && has(r, "Thickness") && has(r, "Gap")
+            && has(r, "Opacity") && has(r, "Outline") && has(r, "Center dot") && has(r, "Dynamic gap") && has(r, "Click marker"));
+        check("preview draws at 2x", r.scales.contains(2.0f));
+        int[] pr = m.bounds("presets");
+        int cw2 = (pr[2] - 4) / 2;
+        m.mousePressed(pr[0] + cw2 + 4 + 5, pr[1] + 30 + 5, 0); m.mouseReleased();         // 4th cell = Ring
+        check("Ring preset applied", s.crosshairStyle == 2 && s.crosshairDot && s.crosshairColor == 0xFF7CFFB2);
+        m.mousePressed(pr[0] + 5, pr[1] + 30 + 5, 0); m.mouseReleased();                    // 3rd cell = Frost
+        check("Frost preset applied", s.crosshairStyle == 0 && s.crosshairGap == 3 && s.crosshairColor == 0xFF7CC4FF && s.crosshairDot);
+        int[] st2 = m.bounds("Style");
+        m.mousePressed(st2[0] + st2[2] * 5 / 8, st2[1] + 4, 0); m.mouseReleased();          // third segment = Ring
+        check("style segment sets ring", s.crosshairStyle == 2);
+        int[] col = m.bounds("Color");
+        m.mousePressed(col[0] + col[2] * 7 / 10, col[1] + 4, 0); m.mouseReleased();         // fourth of five = Red
+        check("color segment sets red", s.crosshairColor == 0xFFFF6B6B);
+        int[] sz = m.bounds("Size");
+        m.mousePressed(sz[0] + sz[2], sz[1] + 14, 0); m.mouseReleased();
+        check("crosshair size slider max 20", s.crosshairSize == 20);
+        int[] th = m.bounds("Thickness");
+        m.mousePressed(th[0] + th[2], th[1] + 14, 0); m.mouseReleased();
+        check("thickness max 4 (integer steps)", s.crosshairThickness == 4);
+        click(m, m.toggleBounds("Click marker"));
+        check("click marker toggle", s.crosshairHitMarker);
+        click(m, m.toggleBounds("Outline"));
+        check("outline toggle", !s.crosshairOutline);
+        click(m, m.bounds("Back"));
+        click(m, m.bounds("Keystrokes")); r = draw(m);
+        check("keystrokes settings page", has(r, "Keystrokes settings") && has(r, "Show CPS on mouse keys") && has(r, "Show space bar"));
+        click(m, m.toggleBounds("Show space bar"));
+        check("space bar toggle", !s.keysShowSpace);
+        click(m, m.bounds("Back")); click(m, m.bounds("Armor Status")); r = draw(m);
+        check("armor settings page", has(r, "Armor Status settings") && has(r, "Horizontal layout") && has(r, "Warn below (%)"));
+        int[] warn = m.bounds("Warn below (%)");
+        m.mousePressed(warn[0] + warn[2], warn[1] + 14, 0); m.mouseReleased();
+        check("armor warn slider steps of 5", s.armorWarnPercent == 50);
 
         // ---- Payments page
         click(m, m.tabBounds("Payments")); r = draw(m);
-        check("payments page shows module + settings", has(r, "Payment Popups") && has(r, "Payment Popups settings") && has(r, "Preview popup"));
+        check("payments page shows its card", has(r, "Payment Popups") && !has(r, "Preview popup"));
+        click(m, m.bounds("Payment Popups")); r = draw(m);
+        check("payment popups settings page", has(r, "Payment Popups settings") && has(r, "Preview popup"));
         int[] dur = m.bounds("Duration (seconds)");
         m.mousePressed(dur[0] + dur[2] / 2, dur[1] + 14, 0);
         check("duration slider half ~5.5s", Math.abs(s.toastDurationMillis - 5500) <= 500);
@@ -190,7 +234,7 @@ public class MenuSelfTest {
 
         // ---- fits on small screens (GUI scale 4 on 1080p = 480x270)
         boolean fits = true;
-        for (String p : new String[]{"Home", "HUD", "Payments", "Stats", "About"}) {
+        for (String p : new String[]{"Home", "Combat", "HUD", "Payments", "Stats", "About"}) {
             FrostMenu mm = new FrostMenu(false);
             Rec small = new Rec(480, 270); mm.render(small, 0, 0);
             mm.mousePressed(cx(mm.tabBounds(p)), cy(mm.tabBounds(p)), 0); mm.mouseReleased();
@@ -199,7 +243,16 @@ public class MenuSelfTest {
             boolean ok = pn[1] >= 0 && pn[1] + pn[3] <= 270 && mm.contentBottom() <= pn[1] + pn[3] - 4;
             if (!ok) { fits = false; System.out.println("  does not fit: " + p + " bottom=" + mm.contentBottom() + " panel=" + Arrays.toString(pn)); }
         }
-        check("every page fits inside the panel on 480x270", fits);
+        for (String[] pm : new String[][]{{"Combat", "Crosshair"}, {"Combat", "Armor Status"}, {"HUD", "FPS Counter"}, {"Payments", "Payment Popups"}}) {
+            FrostMenu mm = new FrostMenu(false);
+            Rec small = new Rec(480, 270); mm.render(small, 0, 0);
+            mm.mousePressed(cx(mm.tabBounds(pm[0])), cy(mm.tabBounds(pm[0])), 0); mm.mouseReleased(); mm.render(new Rec(480, 270), 0, 0);
+            mm.mousePressed(cx(mm.bounds(pm[1])), cy(mm.bounds(pm[1])), 0); mm.mouseReleased(); mm.render(new Rec(480, 270), 0, 0);
+            int[] pn = mm.panelBounds();
+            boolean ok = mm.selectedModule().equals(pm[1]) && pn[1] + pn[3] <= 270 && mm.contentBottom() <= pn[1] + pn[3] - 4;
+            if (!ok) { fits = false; System.out.println("  detail does not fit: " + pm[1] + " bottom=" + mm.contentBottom() + " panel=" + Arrays.toString(pn)); }
+        }
+        check("every page and settings page fits inside the panel on 480x270", fits);
 
         // ---- opening animation
         FrostMenu am = new FrostMenu(true); Rec ar = new Rec(); am.render(ar, 0, 0);
