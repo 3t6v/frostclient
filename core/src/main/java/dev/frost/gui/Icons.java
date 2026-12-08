@@ -54,6 +54,28 @@ public final class Icons {
                 r.line(cx, cy + s * 0.15f, cx + s * 0.55f, cy - s * 0.45f, t, c);
                 r.dot(cx, cy + s * 0.15f, 1f, c);
             }
+            case "cursor" -> {
+                r.line(cx - s * 0.6f, cy - s * 0.8f, cx - s * 0.6f, cy + s * 0.6f, t, c);
+                r.line(cx - s * 0.6f, cy - s * 0.8f, cx + s * 0.7f, cy + s * 0.1f, t, c);
+                r.line(cx - s * 0.6f, cy + s * 0.6f, cx - s * 0.2f, cy + s * 0.25f, t, c);
+                r.line(cx - s * 0.2f, cy + s * 0.25f, cx + s * 0.7f, cy + s * 0.1f, t, c);
+            }
+            case "pin" -> {
+                circle(r, cx, cy - s * 0.25f, s * 0.6f, t, c);
+                r.line(cx - s * 0.5f, cy + s * 0.1f, cx, cy + s * 0.95f, t, c);
+                r.line(cx + s * 0.5f, cy + s * 0.1f, cx, cy + s * 0.95f, t, c);
+                r.dot(cx, cy - s * 0.25f, 1f, c);
+            }
+            case "signal" -> {
+                r.roundRect(Math.round(cx - s), Math.round(cy + s * 0.3f), 2, Math.round(s * 0.7f), 1, c);
+                r.roundRect(Math.round(cx - s * 0.35f), Math.round(cy - s * 0.2f), 2, Math.round(s * 1.2f), 1, c);
+                r.roundRect(Math.round(cx + s * 0.3f), Math.round(cy - s * 0.7f), 2, Math.round(s * 1.7f), 1, c);
+            }
+            case "combat" -> {
+                circle(r, cx, cy, s * 0.7f, t, c);
+                r.line(cx, cy - s, cx, cy - s * 0.35f, t, c); r.line(cx, cy + s * 0.35f, cx, cy + s, t, c);
+                r.line(cx - s, cy, cx - s * 0.35f, cy, t, c); r.line(cx + s * 0.35f, cy, cx + s, cy, t, c);
+            }
             case "pulse" -> {
                 float[][] p = {{-1, 0}, {-0.45f, 0}, {-0.2f, -0.85f}, {0.2f, 0.85f}, {0.45f, 0}, {1, 0}};
                 for (int i = 0; i + 1 < p.length; i++) r.line(cx + p[i][0] * s, cy + p[i][1] * s, cx + p[i + 1][0] * s, cy + p[i + 1][1] * s, t, c);
@@ -62,7 +84,7 @@ public final class Icons {
         }
     }
 
-    static void circle(Renderer r, float cx, float cy, float radius, float thick, int c) {
+    public static void circle(Renderer r, float cx, float cy, float radius, float thick, int c) {
         int n = Math.max(16, Math.round(radius * 6));
         for (int i = 0; i < n; i++) {
             double a0 = 2 * Math.PI * i / n, a1 = 2 * Math.PI * (i + 1) / n;

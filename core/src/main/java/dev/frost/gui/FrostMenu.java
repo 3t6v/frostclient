@@ -32,6 +32,7 @@ public final class FrostMenu {
 
     enum Page {
         HOME("Home", "home", "Everything at a glance"),
+        COMBAT("Combat", "combat", "Aim, track and read the fight"),
         HUD("HUD", "hud", "Overlays you can move and resize"),
         PAYMENTS("Payments", "payments", "Popups for payments in your chat"),
         STATS("Stats", "stats", "Your observed gambling results"),
@@ -41,7 +42,8 @@ public final class FrostMenu {
     }
 
     /** Sidebar rows: pages and section labels, in order. */
-    private static final Object[] NAV = {Page.HOME, "MODULES", Page.HUD, Page.PAYMENTS, "CLIENT", Page.STATS, Page.ABOUT};
+    private static final Object[] NAV = {Page.HOME, "MODULES", Page.COMBAT, Page.HUD, Page.PAYMENTS, "CLIENT", Page.STATS, Page.ABOUT};
+    private static final String[] HOME_ACTIVE = {"FPS Counter", "Keystrokes", "Crosshair", "Payment Popups"};
 
     static int ty(int y, int h) { return y + (h - 9) / 2; }   // top of a 9px text line centered in a row
 
@@ -114,17 +116,53 @@ public final class FrostMenu {
         void press(int mx, int my) { action.run(); }
     }
 
-    /** Small accent text link with a chevron, e.g. "View >". */
+    /** Small accent text link with a chevron, e.g. "View >" or "< Back". */
     static final class Link extends Widget {
-        final Runnable action;
-        Link(String l, Runnable a) { super(l); action = a; h = 14; }
+        final Runnable action; final boolean left;
+        Link(String l, Runnable a) { this(l, a, false); }
+        Link(String l, Runnable a, boolean left) { super(l); action = a; this.left = left; h = 14; }
         void render(Renderer r, boolean hover, float dt) {
             int c = hover ? TEXT : ACCENT;
-            r.text(label, x, y + 2, c, false);
-            int ax = x + r.textWidth(label) + 6;
-            r.line(ax, y + 5, ax + 3, y + 8, 1.2f, c); r.line(ax + 3, y + 8, ax, y + 11, 1.2f, c);
+            if (left) {
+                r.line(x + 3, y + 5, x, y + 8, 1.2f, c); r.line(x, y + 8, x + 3, y + 11, 1.2f, c);
+                r.text(label, x + 8, y + 2, c, false);
+            } else {
+                r.text(label, x, y + 2, c, false);
+                int ax = x + r.textWidth(label) + 6;
+                r.line(ax, y + 5, ax + 3, y + 8, 1.2f, c); r.line(ax + 3, y + 8, ax, y + 11, 1.2f, c);
+            }
         }
         void press(int mx, int my) { action.run(); }
+    }
+
+    /** Live crosshair preview on a dark well. */
+    static final class CrosshairPreview extends Widget {
+        CrosshairPreview() { super("preview"); h = 56; }
+        void render(Renderer r, boolean hover, float dt) {
+            r.roundRect(x, y, w, h, 7, WELL);
+            r.text("Preview", x + 8, y + 5, MUTED, false);
+            r.pushScale(2f);                                           // drawn 2x so details are easy to judge
+            try { dev.frost.hud.CrosshairHud.draw(r, (x + w / 2) / 2, (y + h / 2 + 3) / 2, FrostCore.settings, 0f, 0f); }
+            finally { r.popScale(); }
+        }
+        boolean contains(int mx, int my) { return false; }
+    }
+
+    /** Four preset buttons in a 2x2 grid. */
+    static final class PresetPanel extends Widget {
+        final String[] names; final Runnable[] actions;
+        PresetPanel(String[] names, Runnable[] actions) { super("presets"); this.names = names; this.actions = actions; h = 56; }
+        private int[] cell(int i) { int cw2 = (w - 4) / 2; return new int[]{x + (i % 2) * (cw2 + 4), y + (i / 2) * 30, cw2, 26}; }
+        void render(Renderer r, boolean hover, float dt) {
+            for (int i = 0; i < names.length; i++) {
+                int[] c = cell(i);
+                Draw.card(r, c[0], c[1], c[2], c[3], 6, CARD, BORDER);
+                r.textBold(names[i], c[0] + c[2] / 2 - r.textWidthBold(names[i]) / 2, ty(c[1], c[3]), TEXT, false);
+            }
+        }
+        void press(int mx, int my) {
+            for (int i = 0; i < names.length; i++) { int[] c = cell(i); if (mx >= c[0] && mx <= c[0] + c[2] && my >= c[1] && my < c[1] + c[3]) { actions[i].run(); return; } }
+        }
     }
 
     static final class Label extends Widget {
@@ -139,13 +177,13 @@ public final class FrostMenu {
         final String desc; final Supplier<Boolean> get; final Consumer<Boolean> set;
         final Supplier<Boolean> selected; final Runnable onSelect; final Anim anim = new Anim();
         Card(String title, String desc, Supplier<Boolean> g, Consumer<Boolean> s, Supplier<Boolean> sel, Runnable onSelect) {
-            super(title); this.desc = desc; get = g; set = s; selected = sel; this.onSelect = onSelect; h = 40;
+            super(title); this.desc = desc; get = g; set = s; selected = sel; this.onSelect = onSelect; h = 36;
         }
         void render(Renderer r, boolean hover, float dt) {
             boolean sel = selected.get();
             Draw.card(r, x, y, w, h, 7, sel ? SEL_FILL : (hover ? CARD_HI : CARD), sel ? SEL_BORDER : BORDER);
-            r.textBold(label, x + 12, y + 7, TEXT, false);
-            r.text(Draw.fit(r, desc, w - 72), x + 12, y + 22, MUTED, false);
+            r.textBold(label, x + 12, y + 6, TEXT, false);
+            r.text(Draw.fit(r, desc, w - 72), x + 12, y + 19, MUTED, false);
             int cx = x + w - 48, cy = y + h / 2;
             r.line(cx - 3, cy - 1, cx, cy + 2, 1.2f, MUTED); r.line(cx, cy + 2, cx + 3, cy - 1, 1.2f, MUTED);
             if (get != null) Draw.sw(r, x + w - 34, y + h / 2 - 6, anim.step(get.get(), dt), OFF, ACCENT_ON);
@@ -290,19 +328,19 @@ public final class FrostMenu {
             Draw.bigText(r, big, x + 42 - Draw.bigWidth(r, big, 1.6f, true) / 2, my + 36, TEXT, 1.6f, true);
             String of = "of " + total + " active";
             Draw.bigText(r, of, x + 42 - Draw.bigWidth(r, of, 0.72f, false) / 2, my + 53, MUTED, 0.72f, false);
-            int ry = my + 22;
-            for (Page pg : new Page[]{Page.HUD, Page.PAYMENTS}) {
+            int ry = my + 20;
+            for (Page pg : new Page[]{Page.COMBAT, Page.HUD, Page.PAYMENTS}) {
                 int cnt = 0, tot = 0;
                 for (Module mod : m.modules) if (mod.page == pg) { tot++; if (mod.get.get()) cnt++; }
-                r.roundRect(x + 82, ry, 22, 22, 6, PILL);
-                Icons.draw(r, pg.icon, x + 93, ry + 11, 5f, ACCENT);
-                r.text(pg.title, x + 110, ry, TEXT, false);
-                int bw = wl - 110 - 14;
-                r.roundRect(x + 110, ry + 15, bw, 3, 1, OFF);
-                if (cnt > 0) r.roundRect(x + 110, ry + 15, Math.max(3, bw * cnt / Math.max(1, tot)), 3, 1, ACCENT_ON);
+                r.roundRect(x + 82, ry, 18, 18, 5, PILL);
+                Icons.draw(r, pg.icon, x + 91, ry + 9, 4.2f, ACCENT);
+                r.text(pg.title, x + 106, ry, TEXT, false);
+                int bw = wl - 106 - 14;
+                r.roundRect(x + 106, ry + 13, bw, 3, 1, OFF);
+                if (cnt > 0) r.roundRect(x + 106, ry + 13, Math.max(3, bw * cnt / Math.max(1, tot)), 3, 1, ACCENT_ON);
                 String frac = cnt + "/" + tot;
                 r.text(frac, x + wl - 12 - r.textWidth(frac), ry, MUTED, false);
-                ry += 28;
+                ry += 21;
             }
             Draw.card(r, x + wl + 6, my, wr, 84, 8, CARD, BORDER);
             r.text("ACTIVE", x + wl + 18, my + 7, MUTED, false);
@@ -357,7 +395,7 @@ public final class FrostMenu {
 
     private final List<Module> modules = new ArrayList<>();
     private Page page = Page.HOME;
-    private String selected = "FPS Counter";
+    private Module detail;                  // module whose settings page is open (null = card grid)
     private String query = "";
     private boolean searchFocus = false;
     private boolean editing = false;
@@ -381,22 +419,68 @@ public final class FrostMenu {
     public FrostMenu(boolean animate) {
         this.animate = animate;
         Settings s = FrostCore.settings;
-        modules.add(new Module("FPS Counter", "FPS, average and 1% low", Page.HUD,
+        modules.add(new Module("Crosshair", "Style your aim", Page.COMBAT,
+            () -> s.crosshairEnabled, v -> { s.crosshairEnabled = v; toggleElement("crosshair", v); },
+            () -> {
+                int[] colors = {0xFF7CC4FF, 0xFFFFFFFF, 0xFF7CFFB2, 0xFFFF6B6B, 0xFFFF9FD2};
+                Runnable[] presets = {
+                    () -> preset(s, 0, 6, 1, 2, true, false, 0xFFFFFFFF),
+                    () -> preset(s, 1, 4, 2, 0, true, false, 0xFFFFFFFF),
+                    () -> preset(s, 0, 5, 1, 3, true, true, 0xFF7CC4FF),
+                    () -> preset(s, 2, 6, 1, 2, true, true, 0xFF7CFFB2)};
+                return List.of(
+                    new CrosshairPreview(),
+                    new PresetPanel(new String[]{"Classic", "Dot", "Frost", "Ring"}, presets),
+                    new Segmented("Style", new String[]{"Cross", "Dot", "Ring", "T"}, () -> s.crosshairStyle, v -> s.crosshairStyle = v),
+                    new Segmented("Color", new String[]{"Ice", "White", "Green", "Red", "Pink"},
+                        () -> { for (int i = 0; i < colors.length; i++) if (colors[i] == s.crosshairColor) return i; return -1; }, v -> s.crosshairColor = colors[v]),
+                    new Slider("Size", 2, 20, 1, () -> (double) s.crosshairSize, v -> s.crosshairSize = (int) Math.round(v)),
+                    new Slider("Thickness", 1, 4, 1, () -> (double) s.crosshairThickness, v -> s.crosshairThickness = (int) Math.round(v)),
+                    new Slider("Gap", 0, 10, 1, () -> (double) s.crosshairGap, v -> s.crosshairGap = (int) Math.round(v)),
+                    new Slider("Opacity", 0.2, 1.0, 0.1, () -> (double) s.crosshairOpacity, v -> s.crosshairOpacity = v.floatValue()),
+                    new Toggle("Outline", () -> s.crosshairOutline, v -> s.crosshairOutline = v),
+                    new Toggle("Center dot", () -> s.crosshairDot, v -> s.crosshairDot = v),
+                    new Toggle("Dynamic gap", () -> s.crosshairDynamic, v -> s.crosshairDynamic = v),
+                    new Toggle("Click marker", () -> s.crosshairHitMarker, v -> s.crosshairHitMarker = v));
+            }));
+        modules.add(new Module("Keystrokes", "WASD and mouse keys", Page.COMBAT,
+            () -> s.keysEnabled, v -> { s.keysEnabled = v; toggleElement("keystrokes", v); },
+            () -> List.of(
+                new Toggle("Show CPS on mouse keys", () -> s.keysShowCps, v -> s.keysShowCps = v),
+                new Toggle("Show space bar", () -> s.keysShowSpace, v -> s.keysShowSpace = v),
+                new Slider("Size", 0.5, 3.0, 0.1, () -> (double) s.keysScale, v -> s.keysScale = v.floatValue()))));
+        modules.add(new Module("CPS Counter", "Clicks per second", Page.COMBAT,
+            () -> s.cpsEnabled, v -> { s.cpsEnabled = v; toggleElement("cps", v); },
+            () -> List.of(new Slider("Size", 0.5, 3.0, 0.1, () -> (double) s.cpsScale, v -> s.cpsScale = v.floatValue()))));
+        modules.add(new Module("Armor Status", "Durability tracker", Page.COMBAT,
+            () -> s.armorEnabled, v -> { s.armorEnabled = v; toggleElement("armor", v); },
+            () -> List.of(
+                new Toggle("Horizontal layout", () -> s.armorHorizontal, v -> s.armorHorizontal = v),
+                new Toggle("Show percentage", () -> s.armorShowPercent, v -> s.armorShowPercent = v),
+                new Slider("Warn below (%)", 5, 50, 5, () -> (double) s.armorWarnPercent, v -> s.armorWarnPercent = (int) Math.round(v)),
+                new Slider("Size", 0.5, 3.0, 0.1, () -> (double) s.armorScale, v -> s.armorScale = v.floatValue()))));
+        modules.add(new Module("FPS Counter", "FPS and 1% low", Page.HUD,
             () -> s.fpsEnabled, v -> { s.fpsEnabled = v; toggleElement("fps", v); },
             () -> List.of(
                 new Toggle("Show average FPS", () -> s.fpsShowAverage, v -> s.fpsShowAverage = v),
                 new Toggle("Show 1% low", () -> s.fpsShowOnePercentLow, v -> s.fpsShowOnePercentLow = v),
                 new Toggle("Color by FPS", () -> s.fpsColorByValue, v -> s.fpsColorByValue = v),
                 new Slider("Size", 0.5, 3.0, 0.1, () -> (double) s.fpsScale, v -> s.fpsScale = v.floatValue()))));
-        modules.add(new Module("Frame Time", "Milliseconds per frame", Page.HUD,
+        modules.add(new Module("Frame Time", "Time per frame", Page.HUD,
             () -> s.frameTimeEnabled, v -> { s.frameTimeEnabled = v; toggleElement("frametime", v); },
             () -> List.of(new Slider("Size", 0.5, 3.0, 0.1, () -> (double) s.frameTimeScale, v -> s.frameTimeScale = v.floatValue()))));
-        modules.add(new Module("Clock", "The time, top-right corner", Page.HUD,
+        modules.add(new Module("Clock", "Time, top-right", Page.HUD,
             () -> s.clockEnabled, v -> { s.clockEnabled = v; toggleElement("clock", v); },
             () -> List.of(
                 new Toggle("24-hour time", () -> s.clock24h, v -> s.clock24h = v),
                 new Slider("Size", 0.5, 3.0, 0.1, () -> (double) s.clockScale, v -> s.clockScale = v.floatValue()))));
-        modules.add(new Module("Payment Popups", "Icon, name, amount and game", Page.PAYMENTS,
+        modules.add(new Module("Coordinates", "Your X, Y, Z", Page.HUD,
+            () -> s.coordsEnabled, v -> { s.coordsEnabled = v; toggleElement("coords", v); },
+            () -> List.of(new Slider("Size", 0.5, 3.0, 0.1, () -> (double) s.coordsScale, v -> s.coordsScale = v.floatValue()))));
+        modules.add(new Module("Ping", "Server latency", Page.HUD,
+            () -> s.pingEnabled, v -> { s.pingEnabled = v; toggleElement("ping", v); },
+            () -> List.of(new Slider("Size", 0.5, 3.0, 0.1, () -> (double) s.pingScale, v -> s.pingScale = v.floatValue()))));
+        modules.add(new Module("Payment Popups", "Name, amount, game", Page.PAYMENTS,
             () -> s.notificationsEnabled, v -> s.notificationsEnabled = v,
             () -> List.of(
                 new Toggle("Show amount + game", () -> s.toastShowDetails, v -> s.toastShowDetails = v),
@@ -413,6 +497,13 @@ public final class FrostMenu {
         rebuild();
     }
 
+    private static void preset(Settings s, int style, int size, int thick, int gap, boolean outline, boolean dot, int color) {
+        s.crosshairStyle = style; s.crosshairSize = size; s.crosshairThickness = thick; s.crosshairGap = gap;
+        s.crosshairOutline = outline; s.crosshairDot = dot; s.crosshairColor = color; s.crosshairOpacity = 0.9f;
+    }
+
+    private void setEditing(boolean on) { editing = on; FrostCore.editing = on; }
+
     private Module module(String name) {
         for (Module m : modules) if (m.name.equals(name)) return m;
         return null;
@@ -420,14 +511,13 @@ public final class FrostMenu {
 
     int hudElementCount() {
         int n = 0;
-        for (HudElement e : FrostCore.hud) if (e.enabled && !e.id.equals("toasts")) n++;
+        for (HudElement e : FrostCore.hud) if (e.enabled && !e.id.equals("toasts") && !e.id.equals("crosshair")) n++;
         return n;
     }
 
     private Card cardFor(Module m) {
-        return new Card(m.name, m.desc, m.get, m.set, () -> m.name.equals(selected), () -> {
-            selected = m.name;
-            if (!query.isEmpty()) { query = ""; searchFocus = false; page = m.page; }
+        return new Card(m.name, m.desc, m.get, m.set, () -> m == detail, () -> {
+            detail = m; page = m.page; query = ""; searchFocus = false;
             rebuild();
         });
     }
@@ -447,21 +537,21 @@ public final class FrostMenu {
         switch (page) {
             case HOME -> {
                 homeCards = new HomeCards(this);
-                for (Module m : modules) { Toggle t = new Toggle(m.name, m.get, m.set); t.h = 15; homeWidgets.add(t); }
-                homeWidgets.add(new Link("View", () -> { page = Page.STATS; rebuild(); }));
-                homeWidgets.add(new Link("Customize", () -> editing = true));
+                for (String n : HOME_ACTIVE) { Module m = module(n); Toggle t = new Toggle(m.name, m.get, m.set); t.h = 15; homeWidgets.add(t); }
+                homeWidgets.add(new Link("View", () -> { page = Page.STATS; detail = null; rebuild(); }));
+                homeWidgets.add(new Link("Customize", () -> setEditing(true)));
             }
-            case HUD, PAYMENTS -> {
-                if (page == Page.HUD) sections.add(new Section(List.of(new Button("Edit HUD positions", () -> editing = true)), 1));
-                List<Widget> cards = new ArrayList<>();
-                Module sel = null;
-                for (Module m : modules) if (m.page == page) { cards.add(cardFor(m)); if (m.name.equals(selected)) sel = m; }
-                if (sel == null) for (Module m : modules) if (m.page == page) { sel = m; selected = m.name; break; }
-                sections.add(new Section(cards, 2));
-                if (sel != null) {
-                    final String title = sel.name + " settings";
-                    sections.add(new Section(List.of(new Label("header", () -> title, ACCENT)), 1));
-                    sections.add(new Section(sel.settings.get(), 2));
+            case COMBAT, HUD, PAYMENTS -> {
+                if (detail != null && detail.page == page) {
+                    final Module d = detail;
+                    sections.add(new Section(List.of(new Link("Back", () -> { detail = null; rebuild(); }, true)), 1));
+                    sections.add(new Section(d.settings.get(), 2));
+                } else {
+                    detail = null;
+                    if (page == Page.HUD) sections.add(new Section(List.of(new Button("Edit HUD positions", () -> setEditing(true))), 1));
+                    List<Widget> cards = new ArrayList<>();
+                    for (Module m : modules) if (m.page == page) cards.add(cardFor(m));
+                    sections.add(new Section(cards, 2));
                 }
             }
             case STATS -> {
@@ -590,7 +680,7 @@ public final class FrostMenu {
         // ---- header: greeting/title + search pill
         boolean home = query.isEmpty() && page == Page.HOME;
         String title = !query.isEmpty() ? "Search" : home ? greeting() : page.title;
-        String sub = !query.isEmpty() ? "Results for \"" + query + "\"" : page.sub;
+        String sub = !query.isEmpty() ? "Results for \"" + query + "\"" : detail != null ? detail.name + " settings" : page.sub;
         Draw.bigText(r, title, cx, py + 8, TEXT, 1.25f, true);
         r.text(sub, cx, py + 23, MUTED, false);
         int[] sb = searchBox();
@@ -652,7 +742,7 @@ public final class FrostMenu {
         for (Object e : NAV) {
             if (e instanceof String) { ny += 16; continue; }
             if (mx >= px + 6 && mx < px + SIDE - 6 && my >= ny && my < ny + 20) {
-                query = ""; page = (Page) e; rebuild();
+                query = ""; page = (Page) e; detail = null; rebuild();
                 return true;
             }
             ny += 22;
@@ -680,7 +770,7 @@ public final class FrostMenu {
     /** GLFW key code in; letters/digits/space/backspace type into the search box when it is focused. */
     public KeyResult key(int code) {
         if (editing) {
-            if (code == 256) editing = false;
+            if (code == 256) setEditing(false);
             return KeyResult.NONE;
         }
         if (searchFocus) {
@@ -696,14 +786,14 @@ public final class FrostMenu {
         return code == 256 ? KeyResult.CLOSE : KeyResult.NONE;
     }
 
-    public void onClose() { FrostCore.saveAll(); }
+    public void onClose() { FrostCore.editing = false; FrostCore.saveAll(); }
 
     // ------------------------------------------------------------------ test helpers
     public boolean isEditing() { return editing; }
     public String pageName() { return page.title; }
     public String query() { return query; }
     public boolean isSearchFocused() { return searchFocus; }
-    public String selectedModule() { return selected; }
+    public String selectedModule() { return detail == null ? "" : detail.name; }
     public int[] searchBounds() { return searchBox(); }
     public int[] panelBounds() { return new int[]{px, py, pw, ph}; }
 

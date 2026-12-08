@@ -14,4 +14,6 @@ public final class ClockHud extends PillHud {
     @Override protected String icon() { return "clock"; }
     @Override protected String value() { return LocalTime.now().format(s.clock24h ? H24 : H12); }
     @Override protected float scale() { return s.clockScale; }
+
+    @Override public void saveTo(Settings st) { st.clockX = x; st.clockY = y; st.clockEnabled = enabled; }
 }

@@ -29,6 +29,43 @@ public final class Settings {
     public int clockX = -1, clockY = 6;
     public float clockScale = 1.0f;
     public boolean clock24h = true;
+    // CPS counter pill
+    public boolean cpsEnabled = true;
+    public int cpsX = 6, cpsY = 46;
+    public float cpsScale = 1.0f;
+    // coordinates pill
+    public boolean coordsEnabled = false;
+    public int coordsX = 6, coordsY = 66;
+    public float coordsScale = 1.0f;
+    // ping pill
+    public boolean pingEnabled = false;
+    public int pingX = 6, pingY = 86;
+    public float pingScale = 1.0f;
+    // keystrokes (x/y < 0 = automatic)
+    public boolean keysEnabled = true;
+    public int keysX = 6, keysY = 110;
+    public float keysScale = 1.0f;
+    public boolean keysShowCps = true;
+    public boolean keysShowSpace = true;
+    // armor status (x = -1 means right edge until moved)
+    public boolean armorEnabled = true;
+    public int armorX = -1, armorY = 30;
+    public float armorScale = 1.0f;
+    public boolean armorHorizontal = false;
+    public boolean armorShowPercent = true;
+    public int armorWarnPercent = 15;
+    // crosshair: style 0 cross, 1 dot, 2 ring, 3 T-shape
+    public boolean crosshairEnabled = false;
+    public int crosshairStyle = 0;
+    public int crosshairSize = 6;
+    public int crosshairThickness = 1;
+    public int crosshairGap = 2;
+    public boolean crosshairOutline = true;
+    public boolean crosshairDot = false;
+    public boolean crosshairDynamic = true;
+    public boolean crosshairHitMarker = false;
+    public int crosshairColor = 0xFFE8F6FF;
+    public float crosshairOpacity = 0.9f;
     public boolean fpsShowAverage = true;
     public boolean fpsShowOnePercentLow = true;
     public boolean fpsColorByValue = true;

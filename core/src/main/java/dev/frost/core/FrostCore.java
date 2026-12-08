@@ -14,6 +14,11 @@ public final class FrostCore {
     public static final Settings settings = new Settings();
     public static final FpsStats fps = new FpsStats(600);
     public static final CpsCounter cps = new CpsCounter();
+    public static final CpsCounter cpsLeft = new CpsCounter(), cpsRight = new CpsCounter();
+    public static final PlayerState state = new PlayerState();
+    public static volatile long lastClickMillis = 0;
+    /** True while the HUD editor is open (lets elements show sample content). */
+    public static volatile boolean editing = false;
     public static final List<HudElement> hud = new ArrayList<>();
     public static StatsStore stats;
     public static PaymentService payments;
@@ -40,6 +45,12 @@ public final class FrostCore {
         hud.add(new FpsHud(settings, fps));
         hud.add(new FrameTimeHud(settings, fps));
         hud.add(new ClockHud(settings));
+        hud.add(new CpsHud(settings));
+        hud.add(new CoordsHud(settings));
+        hud.add(new PingHud(settings));
+        hud.add(new KeystrokesHud(settings));
+        hud.add(new ArmorHud(settings));
+        hud.add(new CrosshairHud(settings));
         hud.add(toasts);
     }
 
@@ -66,6 +77,13 @@ public final class FrostCore {
         }
     }
 
+    /** Called every frame with the raw mouse buttons; counts presses (rising edges) for CPS and the click marker. */
+    public static void pollMouse(boolean left, boolean right, long nowMillis) {
+        if (left && !state.leftDown) { cpsLeft.click(nowMillis); cps.click(nowMillis); lastClickMillis = nowMillis; }
+        if (right && !state.rightDown) cpsRight.click(nowMillis);
+        state.leftDown = left; state.rightDown = right;
+    }
+
     public static long sessionMinutes() { return (System.currentTimeMillis() - startedAt) / 60_000L; }
 
     public static void render(Renderer r) {
@@ -76,11 +94,7 @@ public final class FrostCore {
     public static void saveAll() {
         if (dir == null) return;
         try {
-            for (HudElement e : hud) {
-                if (e instanceof FpsHud) { settings.fpsX = e.x; settings.fpsY = e.y; settings.fpsEnabled = e.enabled; }
-                else if (e instanceof FrameTimeHud) { settings.frameTimeX = e.x; settings.frameTimeY = e.y; settings.frameTimeEnabled = e.enabled; }
-                else if (e instanceof ClockHud) { settings.clockX = e.x; settings.clockY = e.y; settings.clockEnabled = e.enabled; }
-            }
+            for (HudElement e : hud) e.saveTo(settings);
             PropsMapper.save(settings, dir.resolve("settings.properties"));
             stats.save(dir.resolve("payments.tsv"));
         } catch (Exception e) { logger.accept("Save failed: " + e); }
