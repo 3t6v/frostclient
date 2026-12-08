@@ -18,6 +18,10 @@ public final class FrostCore {
     public static StatsStore stats;
     public static PaymentService payments;
     public static ToastHud toasts;
+    public static final double[] fpsHistory = new double[60];
+    public static int fpsHistoryCount = 0;
+    public static final long startedAt = System.currentTimeMillis();
+    private static long lastSample = 0;
     private static Path dir;
     private static Consumer<String> logger = s -> {};
 
@@ -34,6 +38,8 @@ public final class FrostCore {
         toasts = new ToastHud(settings);
         hud.clear();
         hud.add(new FpsHud(settings, fps));
+        hud.add(new FrameTimeHud(settings, fps));
+        hud.add(new ClockHud(settings));
         hud.add(toasts);
     }
 
@@ -49,7 +55,18 @@ public final class FrostCore {
         return null;
     }
 
-    public static void onFrame(long nanos) { fps.onFrame(nanos); }
+    public static void onFrame(long nanos) {
+        fps.onFrame(nanos);
+        long now = nanos / 1_000_000L;
+        if (now - lastSample >= 500 && fps.frames() > 0) {          // one sample every half second for the sparkline
+            lastSample = now;
+            System.arraycopy(fpsHistory, 1, fpsHistory, 0, fpsHistory.length - 1);
+            fpsHistory[fpsHistory.length - 1] = fps.current();
+            fpsHistoryCount = Math.min(fpsHistory.length, fpsHistoryCount + 1);
+        }
+    }
+
+    public static long sessionMinutes() { return (System.currentTimeMillis() - startedAt) / 60_000L; }
 
     public static void render(Renderer r) {
         long now = System.currentTimeMillis();
@@ -59,7 +76,11 @@ public final class FrostCore {
     public static void saveAll() {
         if (dir == null) return;
         try {
-            for (HudElement e : hud) if (e instanceof FpsHud) { settings.fpsX = e.x; settings.fpsY = e.y; settings.fpsEnabled = e.enabled; }
+            for (HudElement e : hud) {
+                if (e instanceof FpsHud) { settings.fpsX = e.x; settings.fpsY = e.y; settings.fpsEnabled = e.enabled; }
+                else if (e instanceof FrameTimeHud) { settings.frameTimeX = e.x; settings.frameTimeY = e.y; settings.frameTimeEnabled = e.enabled; }
+                else if (e instanceof ClockHud) { settings.clockX = e.x; settings.clockY = e.y; settings.clockEnabled = e.enabled; }
+            }
             PropsMapper.save(settings, dir.resolve("settings.properties"));
             stats.save(dir.resolve("payments.tsv"));
         } catch (Exception e) { logger.accept("Save failed: " + e); }

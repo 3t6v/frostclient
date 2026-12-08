@@ -43,8 +43,8 @@ public class MenuSelfTest {
 
         // ---- shell: sidebar, header, search
         check("sidebar lists every page", has(r, "Home") && has(r, "HUD") && has(r, "Payments") && has(r, "Stats") && has(r, "About"));
-        check("sidebar uses frost item icons", r.items.contains("minecraft:snowball") && r.items.contains("minecraft:blue_ice"));
-        check("header shows title + search placeholder", has(r, "FROST") && has(r, "Search modules"));
+        check("sidebar has logo, version and section labels", has(r, "Frost Client") && has(r, "Version 0.4") && has(r, "MODULES") && has(r, "CLIENT"));
+        check("header shows title + search placeholder", has(r, "Search for"));
         check("starts on Home", m.pageName().equals("Home"));
         check("input before first render is ignored", !new FrostMenu(false).mousePressed(10, 10, 0));
         check("right click ignored", !m.mousePressed(50, 50, 1));
@@ -52,21 +52,27 @@ public class MenuSelfTest {
         check("panel is centered", pb[0] == (400 - pb[2]) / 2);
 
         // ---- Home dashboard
-        check("home shows dashboard cards", has(r, "Welcome back") && has(r, "Today") && has(r, "7 days") && has(r, "Payments seen") && has(r, "ACTIVE"));
-        check("home draws big FPS number scaled", r.scales.contains(2.5f));
-        click(m, m.toggleBounds("FPS counter"));
+        check("home shows greeting + dashboard cards", has(r, "Good ") && has(r, "MODULES") && has(r, "ACTIVE") && has(r, "TODAY") && has(r, "PAYMENTS") && has(r, "of 4 active"));
+        check("home draws big FPS number scaled", r.scales.contains(1.9f));
+        click(m, m.toggleBounds("FPS Counter"));
         check("home toggle flips FPS counter + element", !s.fpsEnabled && !FrostCore.element("fps").enabled);
-        click(m, m.toggleBounds("FPS counter"));
+        click(m, m.toggleBounds("FPS Counter"));
         check("home toggle back on", s.fpsEnabled && FrostCore.element("fps").enabled);
-        click(m, m.toggleBounds("Payment popups"));
+        click(m, m.toggleBounds("Payment Popups"));
         check("home toggle flips payment popups", !s.notificationsEnabled);
-        click(m, m.toggleBounds("Payment popups"));
+        click(m, m.toggleBounds("Payment Popups"));
         check("home popups back on", s.notificationsEnabled);
 
         // ---- HUD page: cards + settings
         click(m, m.tabBounds("HUD")); r = draw(m);
-        check("navigated to HUD", m.pageName().equals("HUD") && has(r, "FPS Counter") && has(r, "Edit HUD positions"));
+        check("navigated to HUD: three module cards", m.pageName().equals("HUD") && has(r, "FPS Counter") && has(r, "Frame Time") && has(r, "Clock") && has(r, "Edit HUD positions"));
         check("selected module settings shown", has(r, "FPS Counter settings") && has(r, "Show average FPS") && has(r, "Size"));
+        click(m, m.bounds("Frame Time")); r = draw(m);
+        check("clicking a card body selects it and shows its settings", m.selectedModule().equals("Frame Time") && has(r, "Frame Time settings"));
+        click(m, m.toggleBounds("Frame Time"));
+        check("frame time switch flips setting and element", !s.frameTimeEnabled && !FrostCore.element("frametime").enabled);
+        click(m, m.toggleBounds("Frame Time"));
+        click(m, m.bounds("FPS Counter")); r = draw(m);
         click(m, m.toggleBounds("FPS Counter"));
         check("card switch flips setting and element", !s.fpsEnabled && !FrostCore.element("fps").enabled);
         click(m, m.toggleBounds("FPS Counter"));
@@ -116,8 +122,8 @@ public class MenuSelfTest {
         FrostCore.stats.add(new PaymentEvent(now, "B", new BigDecimal("2500000"), Direction.OUTGOING, Optional.empty()));
         FrostCore.stats.add(new PaymentEvent(now - day, "C", new BigDecimal("5000000"), Direction.OUTGOING, Optional.empty()));
         click(m, m.tabBounds("Stats")); r = draw(m);
-        check("quick line", r.texts.stream().anyMatch(t -> t.startsWith("1d +7.5M") && t.contains("7d +2.5M") && t.contains("All +2.5M")));
-        check("summary line for 7 days", has(r, "7 days: net +2.5M  in 10M  out 7.5M"));
+        check("stat cards show NET / IN / OUT for 7 days", has(r, "NET") && has(r, "IN") && has(r, "OUT")
+            && has(r, "+2.5M") && has(r, "10M") && has(r, "7.5M"));
         check("ratio line is honest", r.texts.stream().anyMatch(t -> t.startsWith("Sent 2  Got 1") && t.contains("not a win rate")));
         check("chart: green profit bar and red loss bar", r.fills.stream().anyMatch(f -> f[4] == 0xFF7CFFB2) && r.fills.stream().anyMatch(f -> f[4] == 0xFFFF6B6B));
         check("chart axis label", has(r, "+7.5M"));
@@ -129,9 +135,9 @@ public class MenuSelfTest {
         check("leaderboard losers: C first", has(r, "1. C"));
         int[] win = m.bounds("window");
         m.mousePressed(win[0] + 2, win[1] + 4, 0); m.mouseReleased(); r = draw(m);
-        check("today window: summary, no red bar", has(r, "Today: net +7.5M") && r.fills.stream().noneMatch(f -> f[4] == 0xFFFF6B6B));
+        check("today window: net +7.5M, no red bar", has(r, "+7.5M") && r.fills.stream().noneMatch(f -> f[4] == 0xFFFF6B6B));
         m.mousePressed(win[0] + win[2] - 2, win[1] + 4, 0); m.mouseReleased(); r = draw(m);
-        check("all-time window", has(r, "All time: net +2.5M"));
+        check("all-time window shows net +2.5M", has(r, "+2.5M"));
 
         // ---- About
         click(m, m.tabBounds("About")); r = draw(m);
@@ -165,7 +171,7 @@ public class MenuSelfTest {
         click(m, m.bounds("Edit HUD positions"));
         check("editor mode on", m.isEditing());
         r = draw(m);
-        check("editor shows hint, guides and element name", has(r, "Drag the boxes") && has(r, "FPS Counter") && r.fills.size() > 200);
+        check("editor shows hint and dotted grid", has(r, "Drag the boxes") && r.fills.size() > 200);
         HudElement fps = FrostCore.element("fps");
         int ox = fps.x, oy = fps.y;
         check("press on FPS box grabs it", m.mousePressed(ox + 4, oy + 4, 0));

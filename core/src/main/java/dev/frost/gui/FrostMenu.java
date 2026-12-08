@@ -7,34 +7,43 @@ import dev.frost.hud.Renderer;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * The Frost menu: sidebar, search, home dashboard, module cards, stats and the HUD layout editor.
+ * The Frost menu: sidebar, greeting header, search, home dashboard, module grid, stats and HUD editor.
  * All layout, drawing and input is driven through Renderer + plain mouse/key events (testable).
  */
 public final class FrostMenu {
     public enum KeyResult { NONE, CLOSE }
 
-    // ---- frost palette
-    static final int DIM = 0xB0050A14, PANEL = 0xEC0B1424, SIDEBAR = 0xF0091020, CARD = 0xCC121D33, CARD_HI = 0xCC1A2A47,
-        BORDER = 0xFF22344F, ACCENT = 0xFF7FD6FF, ACCENT_DIM = 0xFF3C7FA8, TEXT = 0xFFEAF6FF, MUTED = 0xFF7F93B0,
-        OFF = 0xFF2A3550, ON_TEXT = 0xFF08121F, GREEN = 0xFF7CFFB2, RED = 0xFFFF6B6B, WELL = 0xFF0B1426;
-    static final int SIDE = 96, MAX_W = 460, MAX_H = 270;
+    // ---- frost palette (glass over the game, icy blue accent)
+    static final int DIM = 0xA8040810, PANEL = 0xE80B1220, SIDEBAR = 0xF006101C, CARD = 0xB0111B2E, CARD_HI = 0xB8182640,
+        BORDER = 0x40A9C9F0, ACCENT = 0xFF7CC4FF, ACCENT_ON = 0xFF5CA8FF, ACCENT_DIM = 0xFF3F7DB5,
+        SEL_FILL = 0xB8182E52, SEL_BORDER = 0xFF5C9DE0, TEXT = 0xFFEFF6FF, MUTED = 0xFF8497B5, OFF = 0xFF303B52,
+        ON_TEXT = 0xFF08121F, GREEN = 0xFF7CFFB2, RED = 0xFFFF6B6B, WELL = 0xFF0A1222, PILL = 0x30FFFFFF;
+    static final int SIDE = 104, MAX_W = 470, MAX_H = 272;
 
     enum Page {
-        HOME("Home", "minecraft:snowball", "Everything at a glance"),
-        HUD("HUD", "minecraft:compass", "Overlays you can move and resize"),
-        PAYMENTS("Payments", "minecraft:paper", "Popups for payments in your chat"),
-        STATS("Stats", "minecraft:clock", "Your observed gambling results"),
-        ABOUT("About", "minecraft:book", "About Frost Client");
+        HOME("Home", "home", "Everything at a glance"),
+        HUD("HUD", "hud", "Overlays you can move and resize"),
+        PAYMENTS("Payments", "payments", "Popups for payments in your chat"),
+        STATS("Stats", "stats", "Your observed gambling results"),
+        ABOUT("About", "about", "About Frost Client");
         final String title, icon, sub;
         Page(String t, String i, String s) { title = t; icon = i; sub = s; }
     }
+
+    /** Sidebar rows: pages and section labels, in order. */
+    private static final Object[] NAV = {Page.HOME, "MODULES", Page.HUD, Page.PAYMENTS, "CLIENT", Page.STATS, Page.ABOUT};
+
+    static int ty(int y, int h) { return y + (h - 9) / 2; }   // top of a 9px text line centered in a row
 
     // ------------------------------------------------------------------ widgets
     abstract static class Widget {
@@ -43,7 +52,7 @@ public final class FrostMenu {
         abstract void render(Renderer r, boolean hover, float dt);
         void press(int mx, int my) {}
         void drag(int mx) {}
-        boolean contains(int mx, int my) { return mx >= x && my >= y && mx <= x + w && my < y + h; }
+        boolean contains(int mx, int my) { return w > 0 && mx >= x && my >= y && mx <= x + w && my < y + h; }
         int[] toggleRegion() { return null; }
     }
 
@@ -62,9 +71,9 @@ public final class FrostMenu {
         final Supplier<Boolean> get; final Consumer<Boolean> set; final Anim anim = new Anim();
         Toggle(String l, Supplier<Boolean> g, Consumer<Boolean> s) { super(l); get = g; set = s; }
         void render(Renderer r, boolean hover, float dt) {
-            if (hover) Draw.roundRect(r, x, y, w, h, 3, 0x30FFFFFF);
-            r.text(label, x + 4, y + 6, TEXT, true);
-            Draw.sw(r, x + w - 28, y + 4, anim.step(get.get(), dt), OFF, ACCENT);
+            if (hover) r.roundRect(x, y, w, h, 5, 0x18FFFFFF);
+            r.text(label, x + 6, ty(y, h), TEXT, false);
+            Draw.sw(r, x + w - 28, y + (h - 12) / 2, anim.step(get.get(), dt), OFF, ACCENT_ON);
         }
         void press(int mx, int my) { set.accept(!get.get()); }
         int[] toggleRegion() { return new int[]{x, y, w, h}; }
@@ -73,23 +82,23 @@ public final class FrostMenu {
     static final class Slider extends Widget {
         final double min, max, step; final Supplier<Double> get; final Consumer<Double> set;
         Slider(String l, double min, double max, double step, Supplier<Double> g, Consumer<Double> s) {
-            super(l); this.min = min; this.max = max; this.step = step; get = g; set = s; h = 24;
+            super(l); this.min = min; this.max = max; this.step = step; get = g; set = s; h = 26;
         }
-        private String fmt(double v) { return step >= 1 ? String.valueOf(Math.round(v)) : String.format("%.1f", v); }
+        private String fmt(double v) { return step >= 1 ? String.valueOf(Math.round(v)) : String.format(Locale.ROOT, "%.1f", v); }
         void render(Renderer r, boolean hover, float dt) {
             double v = get.get();
-            r.text(label, x + 4, y + 1, TEXT, true);
+            r.text(label, x + 6, y + 1, TEXT, false);
             String vs = fmt(v);
-            r.text(vs, x + w - r.textWidth(vs) - 4, y + 1, ACCENT, true);
-            Draw.roundRect(r, x + 4, y + 14, w - 8, 4, 2, OFF);
-            int fw = (int) Math.round((w - 8) * (v - min) / (max - min));
-            fw = Math.max(0, Math.min(w - 8, fw));
-            if (fw > 0) Draw.roundRect(r, x + 4, y + 14, fw, 4, 2, ACCENT);
-            Draw.roundRect(r, x + 4 + fw - 2, y + 11, 5, 10, 2, TEXT);
+            r.text(vs, x + w - r.textWidth(vs) - 6, y + 1, ACCENT, false);
+            int tw = w - 12;
+            r.roundRect(x + 6, y + 16, tw, 4, 2, OFF);
+            int fw = Math.max(0, Math.min(tw, (int) Math.round(tw * (v - min) / (max - min))));
+            if (fw > 0) r.roundRect(x + 6, y + 16, fw, 4, 2, ACCENT_ON);
+            r.dot(x + 6 + fw, y + 18, 4.5f, TEXT);
         }
         void press(int mx, int my) { drag(mx); }
         void drag(int mx) {
-            double f = Math.max(0, Math.min(1, (mx - (x + 4)) / (double) Math.max(1, w - 8)));
+            double f = Math.max(0, Math.min(1, (mx - (x + 6)) / (double) Math.max(1, w - 12)));
             double v = Math.round((min + f * (max - min)) / step) * step;
             set.accept(Math.max(min, Math.min(max, v)));
         }
@@ -99,8 +108,21 @@ public final class FrostMenu {
         final Runnable action;
         Button(String l, Runnable a) { super(l); action = a; }
         void render(Renderer r, boolean hover, float dt) {
-            Draw.card(r, x, y, w, h, hover ? CARD_HI : CARD, hover ? ACCENT_DIM : BORDER);
-            r.text(label, x + w / 2 - r.textWidth(label) / 2, y + 6, TEXT, true);
+            Draw.card(r, x, y, w, h, 6, hover ? CARD_HI : CARD, hover ? ACCENT_DIM : BORDER);
+            r.textBold(label, x + w / 2 - r.textWidthBold(label) / 2, ty(y, h), TEXT, false);
+        }
+        void press(int mx, int my) { action.run(); }
+    }
+
+    /** Small accent text link with a chevron, e.g. "View >". */
+    static final class Link extends Widget {
+        final Runnable action;
+        Link(String l, Runnable a) { super(l); action = a; h = 14; }
+        void render(Renderer r, boolean hover, float dt) {
+            int c = hover ? TEXT : ACCENT;
+            r.text(label, x, y + 2, c, false);
+            int ax = x + r.textWidth(label) + 6;
+            r.line(ax, y + 5, ax + 3, y + 8, 1.2f, c); r.line(ax + 3, y + 8, ax, y + 11, 1.2f, c);
         }
         void press(int mx, int my) { action.run(); }
     }
@@ -108,11 +130,11 @@ public final class FrostMenu {
     static final class Label extends Widget {
         final Supplier<String> text; final int color;
         Label(String key, Supplier<String> t, int color) { super(key); text = t; this.color = color; h = 12; }
-        void render(Renderer r, boolean hover, float dt) { r.text(Draw.fit(r, text.get(), w - 4), x + 2, y + 2, color, true); }
+        void render(Renderer r, boolean hover, float dt) { r.text(Draw.fit(r, text.get(), w - 4), x + 2, y + 1, color, false); }
         boolean contains(int mx, int my) { return false; }
     }
 
-    /** A module card: title, description, optional on/off switch. Click body = select, click switch = toggle. */
+    /** A module card: bold title, truncated description, chevron, switch. Click body = select, click switch = toggle. */
     static final class Card extends Widget {
         final String desc; final Supplier<Boolean> get; final Consumer<Boolean> set;
         final Supplier<Boolean> selected; final Runnable onSelect; final Anim anim = new Anim();
@@ -120,10 +142,13 @@ public final class FrostMenu {
             super(title); this.desc = desc; get = g; set = s; selected = sel; this.onSelect = onSelect; h = 40;
         }
         void render(Renderer r, boolean hover, float dt) {
-            Draw.card(r, x, y, w, h, hover ? CARD_HI : CARD, selected.get() ? ACCENT : BORDER);
-            r.text(label, x + 10, y + 9, TEXT, true);
-            r.text(Draw.fit(r, desc, w - 56), x + 10, y + 23, MUTED, false);
-            if (get != null) Draw.sw(r, x + w - 34, y + h / 2 - 6, anim.step(get.get(), dt), OFF, ACCENT);
+            boolean sel = selected.get();
+            Draw.card(r, x, y, w, h, 7, sel ? SEL_FILL : (hover ? CARD_HI : CARD), sel ? SEL_BORDER : BORDER);
+            r.textBold(label, x + 12, y + 7, TEXT, false);
+            r.text(Draw.fit(r, desc, w - 72), x + 12, y + 22, MUTED, false);
+            int cx = x + w - 48, cy = y + h / 2;
+            r.line(cx - 3, cy - 1, cx, cy + 2, 1.2f, MUTED); r.line(cx, cy + 2, cx + 3, cy - 1, 1.2f, MUTED);
+            if (get != null) Draw.sw(r, x + w - 34, y + h / 2 - 6, anim.step(get.get(), dt), OFF, ACCENT_ON);
         }
         void press(int mx, int my) {
             if (get != null && mx >= x + w - 42) set.accept(!get.get()); else onSelect.run();
@@ -133,46 +158,66 @@ public final class FrostMenu {
 
     static final class Segmented extends Widget {
         final String[] opts; final Supplier<Integer> get; final Consumer<Integer> set;
-        Segmented(String l, String[] o, Supplier<Integer> g, Consumer<Integer> s) { super(l); opts = o; get = g; set = s; h = 16; }
+        Segmented(String l, String[] o, Supplier<Integer> g, Consumer<Integer> s) { super(l); opts = o; get = g; set = s; h = 18; }
         void render(Renderer r, boolean hover, float dt) {
-            Draw.roundRect(r, x, y, w, h, 4, OFF);
+            r.roundRect(x, y, w, h, 6, OFF);
             int n = opts.length;
             for (int i = 0; i < n; i++) {
                 int x0 = x + i * w / n, x1 = x + (i + 1) * w / n;
                 boolean on = i == get.get();
-                if (on) Draw.roundRect(r, x0 + 1, y + 1, x1 - x0 - 2, h - 2, 3, ACCENT);
-                r.text(opts[i], (x0 + x1) / 2 - r.textWidth(opts[i]) / 2, y + 4, on ? ON_TEXT : MUTED, false);
+                if (on) r.roundRect(x0 + 1, y + 1, x1 - x0 - 2, h - 2, 5, ACCENT_ON);
+                r.text(opts[i], (x0 + x1) / 2 - r.textWidth(opts[i]) / 2, ty(y, h), on ? ON_TEXT : MUTED, false);
             }
         }
         void press(int mx, int my) { set.accept(Math.max(0, Math.min(opts.length - 1, (mx - x) * opts.length / Math.max(1, w)))); }
     }
 
+    /** NET / IN / OUT cards for the selected window. */
+    static final class StatCards extends Widget {
+        final Supplier<StatsStore.Window> win;
+        StatCards(String l, Supplier<StatsStore.Window> win) { super(l); this.win = win; h = 36; }
+        void render(Renderer r, boolean hover, float dt) {
+            var sm = FrostCore.stats.summary(win.get(), LocalDate.now());
+            String[] caps = {"NET", "IN", "OUT"};
+            String[] vals = {signed(sm.net()), Amounts.format(sm.received()), Amounts.format(sm.sent())};
+            int[] cols = {sm.net().signum() >= 0 ? GREEN : RED, GREEN, RED};
+            int cw3 = (w - 12) / 3;
+            for (int i = 0; i < 3; i++) {
+                int bx = x + i * (cw3 + 6);
+                Draw.card(r, bx, y, cw3, h, 7, CARD, BORDER);
+                r.text(caps[i], bx + 10, y + 5, MUTED, false);
+                Draw.bigText(r, Draw.fit(r, vals[i], (int) ((cw3 - 16) / 1.3f)), bx + 10, y + 16, cols[i], 1.3f, true);
+            }
+        }
+        boolean contains(int mx, int my) { return false; }
+    }
+
     /** Profit (green, up) and loss (red, down) per time bucket. */
     static final class BarChart extends Widget {
         final Supplier<StatsStore.Window> win;
-        BarChart(String l, Supplier<StatsStore.Window> win) { super(l); this.win = win; h = 60; }
+        BarChart(String l, Supplier<StatsStore.Window> win) { super(l); this.win = win; h = 52; }
         void render(Renderer r, boolean hover, float dt) {
-            int ch = h - 10;
-            Draw.roundRect(r, x, y, w, ch, 4, WELL);
+            int ch = h - 11;
+            r.roundRect(x, y, w, ch, 6, WELL);
             List<StatsStore.Bucket> b = FrostCore.stats.series(win.get(), LocalDate.now());
             BigDecimal maxAbs = BigDecimal.ZERO;
             for (StatsStore.Bucket k : b) maxAbs = maxAbs.max(k.net().abs());
             if (maxAbs.signum() == 0) {
                 String t = "No payments in this period";
-                r.text(t, x + w / 2 - r.textWidth(t) / 2, y + ch / 2 - 4, MUTED, false);
+                r.text(t, x + w / 2 - r.textWidth(t) / 2, ty(y, ch), MUTED, false);
                 return;
             }
-            int n = b.size(), base = y + ch / 2, half = ch / 2 - 2;
+            int n = b.size(), base = y + ch / 2, half = ch / 2 - 3;
             for (int i = 0; i < n; i++) {
                 BigDecimal net = b.get(i).net();
                 if (net.signum() == 0) continue;
-                int bx = x + 2 + i * (w - 4) / n, bw = Math.max(1, (w - 4) / n - (n <= 31 ? 1 : 0));
+                int bx = x + 4 + i * (w - 8) / n, bw = Math.max(1, (w - 8) / n - (n <= 31 ? 1 : 0));
                 int bh = Math.max(1, net.abs().multiply(BigDecimal.valueOf(half)).divide(maxAbs, 0, java.math.RoundingMode.HALF_UP).intValue());
-                if (net.signum() > 0) r.fill(bx, base - bh, bx + bw, base, GREEN);
-                else r.fill(bx, base, bx + bw, base + bh, RED);
+                if (net.signum() > 0) r.roundRect(bx, base - bh, bw, bh, Math.min(2, bw / 2), GREEN);
+                else r.roundRect(bx, base, bw, bh, Math.min(2, bw / 2), RED);
             }
-            r.fill(x + 2, base, x + w - 2, base + 1, BORDER);
-            r.text("+" + Amounts.format(maxAbs), x + 4, y + 2, MUTED, false);
+            r.fill(x + 4, base, x + w - 4, base + 1, BORDER);
+            r.text("+" + Amounts.format(maxAbs), x + 6, y + 2, MUTED, false);
             r.text(b.get(0).label(), x + 2, y + ch + 1, MUTED, false);
             String last = b.get(n - 1).label();
             r.text(last, x + w - r.textWidth(last) - 2, y + ch + 1, MUTED, false);
@@ -182,19 +227,19 @@ public final class FrostMenu {
 
     /** Per-player totals from YOUR chat (never server-wide). */
     static final class Leaderboard extends Widget {
-        static final int ROWS = 4;
+        static final int ROWS = 3;
         final Supplier<StatsStore.SortMode> sort; final Supplier<StatsStore.Window> win;
-        Leaderboard(String l, Supplier<StatsStore.SortMode> s, Supplier<StatsStore.Window> w) { super(l); sort = s; win = w; h = 10 + ROWS * 11 + 1; }
+        Leaderboard(String l, Supplier<StatsStore.SortMode> s, Supplier<StatsStore.Window> w) { super(l); sort = s; win = w; h = 12 + ROWS * 12; }
         void render(Renderer r, boolean hover, float dt) {
             r.text("Players you traded with (your chat only)", x + 2, y, MUTED, false);
             var rows = FrostCore.stats.leaderboard(sort.get(), win.get(), LocalDate.now());
-            if (rows.isEmpty()) { r.text("No data yet", x + 2, y + 12, MUTED, false); return; }
+            if (rows.isEmpty()) { r.text("No data yet", x + 2, y + 13, MUTED, false); return; }
             for (int i = 0; i < Math.min(ROWS, rows.size()); i++) {
                 var row = rows.get(i);
-                int ry = y + 11 + i * 11;
-                r.text((i + 1) + ". " + row.player(), x + 2, ry, TEXT, true);
+                int ry = y + 13 + i * 12;
+                r.text((i + 1) + ". " + row.player(), x + 2, ry, TEXT, false);
                 String net = signed(row.net());
-                r.text(net, x + w - 44 - r.textWidth(net), ry, row.net().signum() >= 0 ? GREEN : RED, true);
+                r.textBold(net, x + w - 44 - r.textWidthBold(net), ry, row.net().signum() >= 0 ? GREEN : RED, false);
                 String cnt = "x" + row.count();
                 r.text(cnt, x + w - 2 - r.textWidth(cnt), ry, MUTED, false);
             }
@@ -202,36 +247,96 @@ public final class FrostMenu {
         boolean contains(int mx, int my) { return false; }
     }
 
-    /** Non-interactive dashboard cards for the Home page. */
+    /** Non-interactive dashboard cards for the Home page (hero, modules ring, active card, bottom cards). */
     static final class HomeCards extends Widget {
-        HomeCards() { super("home"); }
-        void render(Renderer r, boolean hover, float dt) {
-            Draw.card(r, x, y, w, 64, CARD, BORDER);
-            r.text("Welcome back", x + 12, y + 12, TEXT, true);
-            r.text("Frost Client 0.4", x + 12, y + 26, MUTED, false);
-            r.text("Right Shift opens this menu", x + 12, y + 40, MUTED, false);
-            String fps = String.valueOf(Math.round(FrostCore.fps.current()));
-            int fx = x + w - 16 - Math.round(r.textWidth(fps) * 2.5f);
-            Draw.bigText(r, fps, fx, y + 14, ACCENT, 2.5f);
-            r.text("FPS", x + w - 16 - r.textWidth("FPS"), y + 42, MUTED, false);
+        final FrostMenu m;
+        HomeCards(FrostMenu m) { super("home"); this.m = m; }
 
+        private void chip(Renderer r, int x, int y, String icon, String text) {
+            int w = r.textWidth(text) + 26;
+            r.roundRect(x, y, w, 14, 7, PILL);
+            Icons.draw(r, icon, x + 9, y + 7, 3.6f, ACCENT);
+            r.text(text, x + 17, ty(y, 14), TEXT, false);
+        }
+
+        void render(Renderer r, boolean hover, float dt) {
             LocalDate d = LocalDate.now();
-            int cw = (w - 12) / 3, sy = y + 72;
-            String[] names = {"Today", "7 days", "Payments seen"};
-            for (int i = 0; i < 3; i++) {
-                int cx = x + i * (cw + 6);
-                Draw.card(r, cx, sy, cw, 44, CARD, BORDER);
-                r.text(names[i], cx + 10, sy + 8, MUTED, false);
-                String v; int col = TEXT;
-                if (i == 2) { v = String.valueOf(FrostCore.stats.size()); col = ACCENT; }
-                else {
-                    BigDecimal net = FrostCore.stats.summary(i == 0 ? StatsStore.Window.DAILY : StatsStore.Window.WEEKLY, d).net();
-                    v = signed(net); col = net.signum() >= 0 ? GREEN : RED;
-                }
-                Draw.bigText(r, Draw.fit(r, v, (int) ((cw - 16) / 1.5f)), cx + 10, sy + 22, col, 1.5f);
+            // ---- hero (56 high)
+            Draw.card(r, x, y, w, 56, 8, 0xB8142340, BORDER);
+            r.roundRect(x + 9, y + 8, 40, 40, 9, CARD_HI);
+            r.pushScale(2f); r.item("minecraft:blue_ice", Math.round((x + 13) / 2f), Math.round((y + 12) / 2f)); r.popScale();
+            r.dot(x + 46, y + 45, 4.5f, 0xFF0B1220); r.dot(x + 46, y + 45, 3.2f, GREEN);
+            Draw.bigText(r, "Frost Client", x + 58, y + 7, TEXT, 1.25f, true);
+            r.text(d.format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH)), x + 58, y + 22, MUTED, false);
+            var today = FrostCore.stats.summary(StatsStore.Window.DAILY, d);
+            int cx0 = x + 58;
+            String c1 = "Session " + FrostCore.sessionMinutes() + "m", c2 = "Today " + signed(today.net());
+            chip(r, cx0, y + 34, "clock", c1); cx0 += r.textWidth(c1) + 30;
+            chip(r, cx0, y + 34, "stats", c2);
+            String fps = String.valueOf(Math.round(FrostCore.fps.current()));
+            int fw = Draw.bigWidth(r, fps, 1.9f, true);
+            Draw.bigText(r, fps, x + w - 14 - fw - r.textWidth("FPS") - 3, y + 6, TEXT, 1.9f, true);
+            r.text("FPS", x + w - 14 - r.textWidth("FPS"), y + 13, MUTED, false);
+            sparkline(r, x + w - 108, y + 28, 94, 18);
+
+            // ---- modules (ring) + active (84 high)
+            int my = y + 62, wl = (int) ((w - 6) * 0.57), wr = w - 6 - wl;
+            Draw.card(r, x, my, wl, 84, 8, CARD, BORDER);
+            r.text("MODULES", x + 12, my + 7, MUTED, false);
+            int on = 0, total = m.modules.size();
+            for (Module mod : m.modules) if (mod.get.get()) on++;
+            Draw.ring(r, x + 42, my + 50, 24, 3.4f, total == 0 ? 0 : on / (float) total, ACCENT, 0xFF28354F);
+            String big = String.valueOf(on);
+            Draw.bigText(r, big, x + 42 - Draw.bigWidth(r, big, 1.6f, true) / 2, my + 36, TEXT, 1.6f, true);
+            String of = "of " + total + " active";
+            Draw.bigText(r, of, x + 42 - Draw.bigWidth(r, of, 0.72f, false) / 2, my + 53, MUTED, 0.72f, false);
+            int ry = my + 22;
+            for (Page pg : new Page[]{Page.HUD, Page.PAYMENTS}) {
+                int cnt = 0, tot = 0;
+                for (Module mod : m.modules) if (mod.page == pg) { tot++; if (mod.get.get()) cnt++; }
+                r.roundRect(x + 82, ry, 22, 22, 6, PILL);
+                Icons.draw(r, pg.icon, x + 93, ry + 11, 5f, ACCENT);
+                r.text(pg.title, x + 110, ry, TEXT, false);
+                int bw = wl - 110 - 14;
+                r.roundRect(x + 110, ry + 15, bw, 3, 1, OFF);
+                if (cnt > 0) r.roundRect(x + 110, ry + 15, Math.max(3, bw * cnt / Math.max(1, tot)), 3, 1, ACCENT_ON);
+                String frac = cnt + "/" + tot;
+                r.text(frac, x + wl - 12 - r.textWidth(frac), ry, MUTED, false);
+                ry += 28;
             }
-            Draw.card(r, x, y + 124, w, 66, CARD, BORDER);
-            r.text("ACTIVE", x + 12, y + 130, MUTED, false);
+            Draw.card(r, x + wl + 6, my, wr, 84, 8, CARD, BORDER);
+            r.text("ACTIVE", x + wl + 18, my + 7, MUTED, false);
+
+            // ---- bottom row (52 high)
+            int by = my + 90, bw = (w - 12) / 3;
+            String[] titles = {"TODAY", "PAYMENTS", "HUD"};
+            for (int i = 0; i < 3; i++) {
+                int bx = x + i * (bw + 6);
+                Draw.card(r, bx, by, bw, 52, 8, CARD, BORDER);
+                r.text(titles[i], bx + 12, by + 7, MUTED, false);
+            }
+            Draw.bigText(r, signed(today.net()), x + 12, by + 19, today.net().signum() >= 0 ? GREEN : RED, 1.4f, true);
+            var wk = FrostCore.stats.summary(StatsStore.Window.WEEKLY, d);
+            r.text("7 days " + signed(wk.net()), x + 12, by + 36, MUTED, false);
+            Draw.bigText(r, String.valueOf(FrostCore.stats.size()), x + bw + 18, by + 19, TEXT, 1.4f, true);
+            r.text("seen in your chat", x + bw + 18, by + 36, MUTED, false);
+            int n = m.hudElementCount();
+            Draw.bigText(r, n + (n == 1 ? " element" : " elements"), x + 2 * (bw + 6) + 12, by + 19, TEXT, 1.4f, true);
+            r.text("Drag them anywhere", x + 2 * (bw + 6) + 12, by + 36, MUTED, false);
+        }
+
+        private void sparkline(Renderer r, int sx, int sy, int sw, int sh) {
+            int n = FrostCore.fpsHistoryCount;
+            if (n < 2) return;
+            double max = 1; for (int i = 60 - n; i < 60; i++) max = Math.max(max, FrostCore.fpsHistory[i]);
+            float px = 0, py = 0;
+            for (int i = 0; i < n; i++) {
+                float fx = sx + sw * (i + (60 - n)) / 59f;
+                float fy = (float) (sy + sh - sh * FrostCore.fpsHistory[60 - n + i] / max);
+                if (i > 0) r.line(px, py, fx, fy, 1.3f, ACCENT);
+                px = fx; py = fy;
+            }
+            r.dot(px, py, 2.2f, 0xFFFFFFFF);
         }
         boolean contains(int mx, int my) { return false; }
     }
@@ -262,7 +367,7 @@ public final class FrostMenu {
     private int statWin = 1, lbSort = 0;
     private List<Section> sections = new ArrayList<>();
     private HomeCards homeCards;
-    private Toggle homeFps, homePay;
+    private final List<Widget> homeWidgets = new ArrayList<>();
     private Widget dragging;
     private Renderer lastR;
     private int mouseX, mouseY;
@@ -271,17 +376,27 @@ public final class FrostMenu {
 
     public FrostMenu() { this(true); }
 
+    private void toggleElement(String id, boolean v) { HudElement e = FrostCore.element(id); if (e != null) e.enabled = v; }
+
     public FrostMenu(boolean animate) {
         this.animate = animate;
         Settings s = FrostCore.settings;
-        modules.add(new Module("FPS Counter", "Live FPS with average and 1% low", Page.HUD,
-            () -> s.fpsEnabled, v -> { s.fpsEnabled = v; HudElement e = FrostCore.element("fps"); if (e != null) e.enabled = v; },
+        modules.add(new Module("FPS Counter", "FPS, average and 1% low", Page.HUD,
+            () -> s.fpsEnabled, v -> { s.fpsEnabled = v; toggleElement("fps", v); },
             () -> List.of(
                 new Toggle("Show average FPS", () -> s.fpsShowAverage, v -> s.fpsShowAverage = v),
                 new Toggle("Show 1% low", () -> s.fpsShowOnePercentLow, v -> s.fpsShowOnePercentLow = v),
                 new Toggle("Color by FPS", () -> s.fpsColorByValue, v -> s.fpsColorByValue = v),
                 new Slider("Size", 0.5, 3.0, 0.1, () -> (double) s.fpsScale, v -> s.fpsScale = v.floatValue()))));
-        modules.add(new Module("Payment Popups", "Icon, name, amount and game for each payment", Page.PAYMENTS,
+        modules.add(new Module("Frame Time", "Milliseconds per frame", Page.HUD,
+            () -> s.frameTimeEnabled, v -> { s.frameTimeEnabled = v; toggleElement("frametime", v); },
+            () -> List.of(new Slider("Size", 0.5, 3.0, 0.1, () -> (double) s.frameTimeScale, v -> s.frameTimeScale = v.floatValue()))));
+        modules.add(new Module("Clock", "The time, top-right corner", Page.HUD,
+            () -> s.clockEnabled, v -> { s.clockEnabled = v; toggleElement("clock", v); },
+            () -> List.of(
+                new Toggle("24-hour time", () -> s.clock24h, v -> s.clock24h = v),
+                new Slider("Size", 0.5, 3.0, 0.1, () -> (double) s.clockScale, v -> s.clockScale = v.floatValue()))));
+        modules.add(new Module("Payment Popups", "Icon, name, amount and game", Page.PAYMENTS,
             () -> s.notificationsEnabled, v -> s.notificationsEnabled = v,
             () -> List.of(
                 new Toggle("Show amount + game", () -> s.toastShowDetails, v -> s.toastShowDetails = v),
@@ -303,6 +418,12 @@ public final class FrostMenu {
         return null;
     }
 
+    int hudElementCount() {
+        int n = 0;
+        for (HudElement e : FrostCore.hud) if (e.enabled && !e.id.equals("toasts")) n++;
+        return n;
+    }
+
     private Card cardFor(Module m) {
         return new Card(m.name, m.desc, m.get, m.set, () -> m.name.equals(selected), () -> {
             selected = m.name;
@@ -313,7 +434,7 @@ public final class FrostMenu {
 
     private void rebuild() {
         sections = new ArrayList<>();
-        homeCards = null; homeFps = homePay = null; dragging = null;
+        homeCards = null; homeWidgets.clear(); dragging = null;
         if (!query.isEmpty()) {
             List<Widget> hits = new ArrayList<>();
             String q = query.toLowerCase();
@@ -325,9 +446,10 @@ public final class FrostMenu {
         }
         switch (page) {
             case HOME -> {
-                homeCards = new HomeCards();
-                homeFps = new Toggle("FPS counter", () -> FrostCore.settings.fpsEnabled, v -> module("FPS Counter").set.accept(v));
-                homePay = new Toggle("Payment popups", () -> FrostCore.settings.notificationsEnabled, v -> module("Payment Popups").set.accept(v));
+                homeCards = new HomeCards(this);
+                for (Module m : modules) { Toggle t = new Toggle(m.name, m.get, m.set); t.h = 15; homeWidgets.add(t); }
+                homeWidgets.add(new Link("View", () -> { page = Page.STATS; rebuild(); }));
+                homeWidgets.add(new Link("Customize", () -> editing = true));
             }
             case HUD, PAYMENTS -> {
                 if (page == Page.HUD) sections.add(new Section(List.of(new Button("Edit HUD positions", () -> editing = true)), 1));
@@ -350,15 +472,7 @@ public final class FrostMenu {
                 String[] sortNames = {"Richest", "Winners", "Losers", "Active"};
                 List<Widget> w = new ArrayList<>();
                 w.add(new Segmented("window", winNames, () -> statWin, v -> statWin = v));
-                w.add(new Label("quick", () -> {
-                    LocalDate d = LocalDate.now();
-                    return "1d " + signed(FrostCore.stats.summary(wins[0], d).net()) + "  7d " + signed(FrostCore.stats.summary(wins[1], d).net())
-                        + "  30d " + signed(FrostCore.stats.summary(wins[2], d).net()) + "  All " + signed(FrostCore.stats.summary(wins[3], d).net());
-                }, TEXT));
-                w.add(new Label("summary", () -> {
-                    var sm = FrostCore.stats.summary(wins[statWin], LocalDate.now());
-                    return winNames[statWin] + ": net " + signed(sm.net()) + "  in " + Amounts.format(sm.received()) + "  out " + Amounts.format(sm.sent());
-                }, ACCENT));
+                w.add(new StatCards("cards", () -> wins[statWin]));
                 w.add(new Label("ratio", () -> {
                     var sm = FrostCore.stats.summary(wins[statWin], LocalDate.now());
                     return "Sent " + sm.paymentsSent() + "  Got " + sm.paymentsReceived() + "  ratio "
@@ -382,7 +496,7 @@ public final class FrostMenu {
 
     private List<Widget> allWidgets() {
         List<Widget> all = new ArrayList<>();
-        if (homeCards != null) { all.add(homeCards); all.add(homeFps); all.add(homePay); }
+        if (homeCards != null) { all.add(homeCards); all.addAll(homeWidgets); }
         for (Section s : sections) all.addAll(s.ws);
         return all;
     }
@@ -397,14 +511,19 @@ public final class FrostMenu {
 
     private void layout(Renderer r) {
         pw = Math.min(MAX_W, r.width() - 16);
-        ph = Math.min(MAX_H, r.height() - 12);
+        ph = Math.min(MAX_H, r.height() - 10);
         px = (r.width() - pw) / 2;
         py = (r.height() - ph) / 2 + Math.round((1f - openProgress()) * 10);
-        cx = px + SIDE + 4; cy = py + 34; cw = pw - SIDE - 12;
+        cx = px + SIDE + 8; cy = py + 40; cw = pw - SIDE - 16;
         if (homeCards != null) {
-            homeCards.x = cx; homeCards.y = cy; homeCards.w = cw; homeCards.h = 190;
-            homeFps.x = cx + 8; homeFps.y = cy + 142; homeFps.w = cw - 16;
-            homePay.x = cx + 8; homePay.y = cy + 164; homePay.w = cw - 16;
+            homeCards.x = cx; homeCards.y = cy; homeCards.w = cw; homeCards.h = 204;
+            int wl = (int) ((cw - 6) * 0.57), wr = cw - 6 - wl, my = cy + 62, by = my + 90, bw = (cw - 12) / 3;
+            int i = 0;
+            for (Widget w : homeWidgets) {
+                if (w instanceof Toggle) { w.x = cx + wl + 12; w.y = my + 18 + i * 15; w.w = wr - 12; w.h = 15; i++; }
+                if (w.label.equals("View")) { w.w = r.textWidth("View") + 14; w.h = 14; w.x = cx + 2 * (bw + 6) - (bw + 6) + bw - 10 - w.w; w.y = by + 5; }
+                if (w.label.equals("Customize")) { w.w = r.textWidth("Customize") + 14; w.h = 14; w.x = cx + 2 * (bw + 6) + bw - 10 - w.w; w.y = by + 5; }
+            }
         }
         int y = cy;
         for (Section s : sections) {
@@ -424,6 +543,11 @@ public final class FrostMenu {
     }
 
     // ------------------------------------------------------------------ drawing
+    private String greeting() {
+        int h = LocalTime.now().getHour();
+        return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+    }
+
     public void render(Renderer r, int mx, int my) {
         lastR = r; mouseX = mx; mouseY = my;
         long now = System.currentTimeMillis();
@@ -432,88 +556,106 @@ public final class FrostMenu {
         if (editing) { renderEditor(r); return; }
 
         float p = openProgress();
-        r.fill(0, 0, r.width(), r.height(), Draw.lerp(0x00050A14, DIM, p));
+        r.fill(0, 0, r.width(), r.height(), Draw.lerp(0x00040810, DIM, p));
         snow(r, now);
-        Draw.roundRect(r, px - 1, py - 1, pw + 2, ph + 2, 7, BORDER);
-        Draw.roundRect(r, px, py, pw, ph, 6, PANEL);
-        Draw.roundRect(r, px, py, SIDE, ph, 6, SIDEBAR);
-        r.fill(px + SIDE - 6, py, px + SIDE, py + ph, SIDEBAR);
+        r.roundRect(px - 1, py - 1, pw + 2, ph + 2, 11, BORDER);
+        r.roundRect(px, py, pw, ph, 10, PANEL);
+        r.roundRect(px, py, SIDE, ph, 10, SIDEBAR);
+        r.fill(px + SIDE - 10, py, px + SIDE, py + ph, SIDEBAR);
+        r.fill(px + SIDE, py + 8, px + SIDE + 1, py + ph - 8, 0x22A9C9F0);
 
-        // sidebar
-        r.item("minecraft:blue_ice", px + 8, py + 8);
-        r.text("FROST", px + 28, py + 10, ACCENT, true);
-        r.text("CLIENT", px + 28, py + 20, MUTED, false);
-        Page[] pages = Page.values();
-        for (int i = 0; i < pages.length; i++) {
-            int ny = py + 40 + i * 25;
-            boolean on = query.isEmpty() && pages[i] == page;
-            boolean hv = mx >= px + 6 && mx < px + SIDE - 6 && my >= ny && my < ny + 23;
-            if (on) { Draw.roundRect(r, px + 6, ny, SIDE - 12, 23, 4, CARD_HI); Draw.roundRect(r, px + 6, ny + 5, 2, 13, 1, ACCENT); }
-            else if (hv) Draw.roundRect(r, px + 6, ny, SIDE - 12, 23, 4, 0x30FFFFFF);
-            r.item(pages[i].icon, px + 12, ny + 4);
-            r.text(pages[i].title, px + 32, ny + 8, on ? TEXT : MUTED, true);
+        // ---- sidebar: logo, nav
+        r.roundRect(px + 10, py + 10, 24, 24, 7, ACCENT_DIM);
+        Icons.draw(r, "snow", px + 22, py + 22, 7f, 0xFFFFFFFF);
+        r.textBold("Frost Client", px + 40, py + 10, TEXT, false);
+        r.text("Version 0.4", px + 40, py + 22, MUTED, false);
+        int ny = py + 44;
+        for (Object e : NAV) {
+            if (e instanceof String label) { r.text(label, px + 14, ny + 4, MUTED, false); ny += 16; continue; }
+            Page pg = (Page) e;
+            boolean on = query.isEmpty() && pg == page;
+            boolean hv = mx >= px + 6 && mx < px + SIDE - 6 && my >= ny && my < ny + 20;
+            if (on) r.roundRect(px + 6, ny, SIDE - 12, 20, 6, PILL);
+            else if (hv) r.roundRect(px + 6, ny, SIDE - 12, 20, 6, 0x14FFFFFF);
+            Icons.draw(r, pg.icon, px + 18, ny + 10, 4.4f, on ? TEXT : MUTED);
+            r.text(pg.title, px + 30, ty(ny, 20), on ? TEXT : MUTED, false);
+            if (pg == Page.HUD) {
+                int n = hudElementCount();
+                r.text(String.valueOf(n), px + SIDE - 14 - r.textWidth(String.valueOf(n)) / 2, ty(ny, 20), MUTED, false);
+            }
+            ny += 22;
         }
-        r.text("v0.4", px + 12, py + ph - 14, MUTED, false);
+        r.text("Right Shift to close", px + 14, py + ph - 16, MUTED, false);
 
-        // header: title + search
-        String title = query.isEmpty() ? page.title : "Search";
-        String sub = query.isEmpty() ? page.sub : "Results for \"" + query + "\"";
-        r.text(title, cx, py + 8, TEXT, true);
-        r.text(sub, cx, py + 20, MUTED, false);
+        // ---- header: greeting/title + search pill
+        boolean home = query.isEmpty() && page == Page.HOME;
+        String title = !query.isEmpty() ? "Search" : home ? greeting() : page.title;
+        String sub = !query.isEmpty() ? "Results for \"" + query + "\"" : page.sub;
+        Draw.bigText(r, title, cx, py + 8, TEXT, 1.25f, true);
+        r.text(sub, cx, py + 23, MUTED, false);
         int[] sb = searchBox();
-        Draw.card(r, sb[0], sb[1], sb[2], sb[3], WELL, searchFocus ? ACCENT : BORDER);
-        String shown = query.isEmpty() && !searchFocus ? "Search modules" : query + (searchFocus && (now / 500) % 2 == 0 ? "_" : "");
-        r.text(Draw.fit(r, shown, sb[2] - 10), sb[0] + 5, sb[1] + 5, query.isEmpty() && !searchFocus ? MUTED : TEXT, false);
+        Draw.card(r, sb[0], sb[1], sb[2], sb[3], 7, WELL, searchFocus ? ACCENT : BORDER);
+        Icons.draw(r, "search", sb[0] + 10, sb[1] + 9, 3.6f, MUTED);
+        boolean placeholder = query.isEmpty() && !searchFocus;
+        String shown = placeholder ? "Search for a module" : query + (searchFocus && (now / 500) % 2 == 0 ? "|" : "");
+        r.text(Draw.fit(r, shown, sb[2] - 28), sb[0] + 20, ty(sb[1], sb[3]), placeholder ? MUTED : TEXT, false);
 
         for (Widget w : allWidgets()) w.render(r, w.contains(mx, my), dt);
     }
 
-    private int[] searchBox() { return new int[]{px + pw - 8 - 120, py + 8, 120, 16}; }
+    private int[] searchBox() { return new int[]{px + pw - 10 - 128, py + 10, 128, 20}; }
 
-    /** Subtle falling snow behind the panel. Cheap: 36 small squares, no state. */
+    /** Subtle falling snow behind the panel. Cheap: 36 small dots, no state. */
     private static void snow(Renderer r, long t) {
         for (int i = 0; i < 36; i++) {
-            int x = (int) ((i * 97L) % Math.max(1, r.width())) + (int) (4 * Math.sin(t / 900.0 + i));
-            int y = (int) (((t / 35) + i * 53L) % Math.max(1, r.height()));
-            int size = 1 + (i % 3 == 0 ? 1 : 0);
-            r.fill(x, y, x + size, y + size, 0x66FFFFFF);
+            float x = (float) ((i * 97L) % Math.max(1, r.width()) + 4 * Math.sin(t / 900.0 + i));
+            float y = (float) (((t / 35) + i * 53L) % Math.max(1, r.height()));
+            r.dot(x, y, i % 3 == 0 ? 1.2f : 0.8f, 0x66FFFFFF);
         }
     }
 
     private void renderEditor(Renderer r) {
         int W = r.width(), H = r.height();
-        r.fill(0, 0, W, H, 0xC0050A14);
+        r.fill(0, 0, W, H, 0x90050A14);
         for (int gx = 8; gx < W; gx += 16) for (int gy = 8; gy < H; gy += 16) r.fill(gx, gy, gx + 1, gy + 1, 0x30FFFFFF);
         int guideX = editor.snappedX() ? ACCENT : 0x609FB6D6, guideY = editor.snappedY() ? ACCENT : 0x609FB6D6;
         Draw.dashedV(r, W / 2, 0, H, guideX);
         Draw.dashedH(r, 0, W, H / 2, guideY);
         String hint = "Drag the boxes to move them  -  ESC to finish";
-        Draw.card(r, W / 2 - r.textWidth(hint) / 2 - 8, 8, r.textWidth(hint) + 16, 18, CARD, BORDER);
-        r.text(hint, W / 2 - r.textWidth(hint) / 2, 13, TEXT, true);
+        Draw.card(r, W / 2 - r.textWidth(hint) / 2 - 10, 10, r.textWidth(hint) + 20, 20, 7, CARD, BORDER);
+        r.text(hint, W / 2 - r.textWidth(hint) / 2, ty(10, 20), TEXT, false);
+        long now = System.currentTimeMillis();
         for (HudElement e : FrostCore.hud) {
             if (!e.enabled || e.width(r) == 0) continue;
+            e.render(r, now);                                         // draw the real element bright, above the dim layer
             int x = e.x, y = e.y, w = e.width(r), h = e.height(r);
             boolean active = editor.dragging() == e;
-            Draw.roundRect(r, x - 3, y - 3, w + 6, h + 6, 5, active ? ACCENT : ACCENT_DIM);
-            Draw.roundRect(r, x - 2, y - 2, w + 4, h + 4, 4, 0x80050A14);
-            r.text(e.name, x, y - 13, active ? ACCENT : MUTED, true);
+            int c = active ? ACCENT : ACCENT_DIM;
+            float t = 1.4f;
+            r.line(x - 3 + 4, y - 3, x + w + 3 - 4, y - 3, t, c); r.line(x - 3 + 4, y + h + 3, x + w + 3 - 4, y + h + 3, t, c);
+            r.line(x - 3, y - 3 + 4, x - 3, y + h + 3 - 4, t, c); r.line(x + w + 3, y - 3 + 4, x + w + 3, y + h + 3 - 4, t, c);
+            r.line(x - 3, y - 3 + 4, x - 3 + 4, y - 3, t, c); r.line(x + w + 3, y - 3 + 4, x + w + 3 - 4, y - 3, t, c);
+            r.line(x - 3, y + h + 3 - 4, x - 3 + 4, y + h + 3, t, c); r.line(x + w + 3, y + h + 3 - 4, x + w + 3 - 4, y + h + 3, t, c);
+            if (active || e.contains(r, mouseX, mouseY)) r.text(e.name, x, y + h + 6, active ? ACCENT : TEXT, false);
         }
     }
 
     // ------------------------------------------------------------------ input
     public boolean mousePressed(int mx, int my, int button) {
         if (lastR == null || button != 0) return false;
+        layout(lastR);
         if (editing) return editor.press(lastR, mx, my);
         int[] sb = searchBox();
         searchFocus = mx >= sb[0] && mx <= sb[0] + sb[2] && my >= sb[1] && my < sb[1] + sb[3];
         if (searchFocus) return true;
-        Page[] pages = Page.values();
-        for (int i = 0; i < pages.length; i++) {
-            int ny = py + 40 + i * 25;
-            if (mx >= px + 6 && mx < px + SIDE - 6 && my >= ny && my < ny + 23) {
-                query = ""; page = pages[i]; rebuild();
+        int ny = py + 44;
+        for (Object e : NAV) {
+            if (e instanceof String) { ny += 16; continue; }
+            if (mx >= px + 6 && mx < px + SIDE - 6 && my >= ny && my < ny + 20) {
+                query = ""; page = (Page) e; rebuild();
                 return true;
             }
+            ny += 22;
         }
         List<Widget> all = allWidgets();
         for (int i = all.size() - 1; i >= 0; i--) {
@@ -525,6 +667,7 @@ public final class FrostMenu {
 
     public void mouseDragged(int mx, int my) {
         if (lastR == null) return;
+        layout(lastR);
         if (editing) editor.drag(lastR, mx, my);
         else if (dragging != null) dragging.drag(mx);
     }
@@ -566,20 +709,25 @@ public final class FrostMenu {
 
     /** {x, y, w, h} of a widget by label on the current page; null if absent. */
     public int[] bounds(String label) {
+        if (lastR != null) layout(lastR);
         for (Widget w : allWidgets()) if (w.label.equals(label)) return new int[]{w.x, w.y, w.w, w.h};
         return null;
     }
 
     /** The clickable switch region of a card or toggle, by label. */
     public int[] toggleBounds(String label) {
+        if (lastR != null) layout(lastR);
         for (Widget w : allWidgets()) if (w.label.equals(label)) return w.toggleRegion();
         return null;
     }
 
     public int[] tabBounds(String name) {
-        Page[] pages = Page.values();
-        for (int i = 0; i < pages.length; i++)
-            if (pages[i].title.equals(name)) return new int[]{px + 6, py + 40 + i * 25, SIDE - 12, 23};
+        int ny = py + 44;
+        for (Object e : NAV) {
+            if (e instanceof String) { ny += 16; continue; }
+            if (((Page) e).title.equals(name)) return new int[]{px + 6, ny, SIDE - 12, 20};
+            ny += 22;
+        }
         return null;
     }
 

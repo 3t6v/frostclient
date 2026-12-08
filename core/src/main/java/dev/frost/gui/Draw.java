@@ -2,27 +2,18 @@ package dev.frost.gui;
 
 import dev.frost.hud.Renderer;
 
-/** Small drawing helpers built only on Renderer.fill/text: rounded boxes, dashes, big text. */
+/** Drawing helpers on top of Renderer: cards, switches, rings, dashes, big text. */
 final class Draw {
     private Draw() {}
 
-    static void roundRect(Renderer r, int x, int y, int w, int h, int rad, int argb) {
-        if (w <= 0 || h <= 0) return;
-        rad = Math.min(rad, Math.min(w, h) / 2);
-        if (rad <= 0) { r.fill(x, y, x + w, y + h, argb); return; }
-        r.fill(x, y + rad, x + w, y + h - rad, argb);
-        for (int i = 0; i < rad; i++) {
-            double dy = rad - i - 0.5;
-            int inset = (int) Math.round(rad - Math.sqrt(rad * rad - dy * dy));
-            r.fill(x + inset, y + i, x + w - inset, y + i + 1, argb);
-            r.fill(x + inset, y + h - 1 - i, x + w - inset, y + h - i, argb);
-        }
-    }
+    static void roundRect(Renderer r, int x, int y, int w, int h, int rad, int argb) { r.roundRect(x, y, w, h, rad, argb); }
 
     /** Filled rounded box with a 1px rounded border. */
-    static void card(Renderer r, int x, int y, int w, int h, int fill, int border) {
-        roundRect(r, x, y, w, h, 4, border);
-        roundRect(r, x + 1, y + 1, w - 2, h - 2, 3, fill);
+    static void card(Renderer r, int x, int y, int w, int h, int fill, int border) { card(r, x, y, w, h, 5, fill, border); }
+
+    static void card(Renderer r, int x, int y, int w, int h, int rad, int fill, int border) {
+        r.roundRect(x, y, w, h, rad, border);
+        r.roundRect(x + 1, y + 1, w - 2, h - 2, Math.max(1, rad - 1), fill);
     }
 
     static int lerp(int a, int b, float t) {
@@ -35,10 +26,27 @@ final class Draw {
         return out;
     }
 
-    /** Animated switch: anim 0 = off, 1 = on. 24x12. */
+    static int alpha(int argb, float a) { return (Math.round(((argb >>> 24) & 255) * a) << 24) | (argb & 0xFFFFFF); }
+
+    /** Animated switch: anim 0 = off, 1 = on. 22x12, round knob. */
     static void sw(Renderer r, int x, int y, float anim, int offColor, int onColor) {
-        roundRect(r, x, y, 24, 12, 6, lerp(offColor, onColor, anim));
-        roundRect(r, x + 2 + Math.round(12 * anim), y + 2, 8, 8, 4, 0xFFFFFFFF);
+        r.roundRect(x, y, 22, 12, 6, lerp(offColor, onColor, anim));
+        r.dot(x + 6 + 10 * anim, y + 6, 4f, 0xFFFFFFFF);
+    }
+
+    /** Circular progress ring starting at the top, clockwise. Opaque colors so overlaps never look beaded. */
+    static void ring(Renderer r, float cx, float cy, float radius, float thick, float frac, int color, int track) {
+        int n = 96;
+        int lit = Math.round(Math.max(0, Math.min(1, frac)) * n);
+        for (int pass = 0; pass < 2; pass++) {
+            for (int i = 0; i < n; i++) {
+                boolean on = i < lit;
+                if ((pass == 0) == on) continue;                       // track first, then progress on top
+                double a0 = -Math.PI / 2 + 2 * Math.PI * i / n, a1 = -Math.PI / 2 + 2 * Math.PI * (i + 1.15) / n;
+                r.line((float) (cx + radius * Math.cos(a0)), (float) (cy + radius * Math.sin(a0)),
+                       (float) (cx + radius * Math.cos(a1)), (float) (cy + radius * Math.sin(a1)), thick, on ? color : track);
+            }
+        }
     }
 
     static void dashedH(Renderer r, int x1, int x2, int y, int argb) {
@@ -49,9 +57,16 @@ final class Draw {
         for (int y = y1; y < y2; y += 8) r.fill(x, y, x + 1, Math.min(y + 4, y2), argb);
     }
 
-    static void bigText(Renderer r, String s, int x, int y, int argb, float scale) {
+    static void bigText(Renderer r, String s, int x, int y, int argb, float scale, boolean bold) {
         r.pushScale(scale);
-        try { r.text(s, Math.round(x / scale), Math.round(y / scale), argb, true); } finally { r.popScale(); }
+        try {
+            int sx = Math.round(x / scale), sy = Math.round(y / scale);
+            if (bold) r.textBold(s, sx, sy, argb, false); else r.text(s, sx, sy, argb, false);
+        } finally { r.popScale(); }
+    }
+
+    static int bigWidth(Renderer r, String s, float scale, boolean bold) {
+        return Math.round((bold ? r.textWidthBold(s) : r.textWidth(s)) * scale);
     }
 
     static String fit(Renderer r, String s, int maxW) {

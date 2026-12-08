@@ -19,6 +19,16 @@ public final class Settings {
     public boolean fpsEnabled = true;
     public int fpsX = 6, fpsY = 6;
     public float fpsScale = 1.0f;
+    public int hudBackground = 0xB0101A2C;
+    // frame time pill (ms)
+    public boolean frameTimeEnabled = true;
+    public int frameTimeX = 6, frameTimeY = 26;
+    public float frameTimeScale = 1.0f;
+    // clock pill (x = -1 means top-right corner until you move it)
+    public boolean clockEnabled = true;
+    public int clockX = -1, clockY = 6;
+    public float clockScale = 1.0f;
+    public boolean clock24h = true;
     public boolean fpsShowAverage = true;
     public boolean fpsShowOnePercentLow = true;
     public boolean fpsColorByValue = true;

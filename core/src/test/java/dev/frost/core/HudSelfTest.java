@@ -94,7 +94,7 @@ public class HudSelfTest {
         FpsStats hs = new FpsStats(100); t = 0; for (int i = 0; i < 50; i++) { hs.onFrame(t); t += 20_000_000L; }
         FpsHud hud = new FpsHud(st, hs); Rec r = new Rec();
         hud.render(r, 0);
-        check("fps hud draws 'FPS 50' and avg line", r.texts.get(0).equals("FPS 50") && r.texts.get(1).startsWith("avg 50"));
+        check("fps pill draws value, unit and avg/1% detail", r.texts.get(0).equals("50") && r.texts.get(1).equals("FPS") && r.texts.get(2).startsWith("avg 50"));
         hud.enabled = false; Rec r2 = new Rec(); hud.render(r2, 0);
         check("disabled hud draws nothing", r2.fills.isEmpty() && r2.texts.isEmpty());
 
