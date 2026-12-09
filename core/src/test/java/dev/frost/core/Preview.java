@@ -66,6 +66,66 @@ public class Preview {
         PreviewRenderer ig2 = new PreviewRenderer(480, 270, 3);
         FrostCore.render(ig2);
         ig2.save("/tmp/preview/9_ingame2.png");
+        // ---- apps: Spotify HUD, lyrics, Discord
+        java.nio.file.Path ad = Files.createTempDirectory("fapps");
+        Files.writeString(ad.resolve("spotify.properties"), "refresh_token=abc\n");
+        java.awt.image.BufferedImage art = new java.awt.image.BufferedImage(120, 120, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        for (int y = 0; y < 120; y++) for (int x = 0; x < 120; x++) art.setRGB(x, y, ((int) (60 + x * 1.2) << 16) | ((int) (90 + y * 0.8) << 8) | (200 - y));
+        java.awt.Graphics2D ag = art.createGraphics(); ag.setColor(new java.awt.Color(255, 240, 200)); ag.fillOval(35, 30, 50, 50); ag.dispose();
+        java.io.ByteArrayOutputStream png = new java.io.ByteArrayOutputStream(); javax.imageio.ImageIO.write(art, "png", png);
+        FakeHttp fh = new FakeHttp();
+        fh.handler = (mth, url, hd, body) -> {
+            if (url.contains("accounts.spotify.com")) return FakeHttp.json(200, "{\"access_token\":\"tok\",\"expires_in\":3600}");
+            if (url.contains("currently-playing")) return FakeHttp.json(200, "{\"is_playing\":true,\"progress_ms\":83000,\"currently_playing_type\":\"track\",\"item\":{\"id\":\"t1\",\"name\":\"Midnight Snowfall\",\"duration_ms\":215000,\"artists\":[{\"name\":\"Frost Band\"},{\"name\":\"Aurora\"}],\"album\":{\"name\":\"Winter\",\"images\":[{\"url\":\"https://img/640\",\"width\":640},{\"url\":\"https://img/64\",\"width\":64}]}}}");
+            if (url.contains("lrclib.net")) return FakeHttp.json(200, "{\"syncedLyrics\":\"[01:15.00]Snow falls on the quiet town\\n[01:20.00]Lanterns glowing through the night\\n[01:25.00]Every step leaves a trace of light\\n[01:30.00]Until the morning comes\"}");
+            if (url.startsWith("https://img/")) return new dev.frost.net.HttpTransport.Response(200, png.toByteArray(), java.util.Map.of());
+            return FakeHttp.json(404, "{}");
+        };
+        FrostCore.http = fh;
+        FrostCore.init(ad, x -> {});
+        FrostCore.settings.spotifySource = 1; FrostCore.settings.spotifyClientId = "0123456789abcdef0123456789abcdef";
+        FrostCore.settings.spotifyEnabled = true; FrostCore.settings.lyricsEnabled = true; FrostCore.settings.crosshairEnabled = false;
+        FrostCore.element("spotify").enabled = true; FrostCore.element("lyrics").enabled = true;
+        FrostCore.spotify.pollOnce();
+        FrostCore.lyrics.request(FrostCore.spotify.nowPlaying());
+        FrostCore.cover.get("https://img/64");
+        Thread.sleep(600);
+        FrostCore.state.inWorld = true;
+        PreviewRenderer warm = new PreviewRenderer(480, 270, 3); FrostCore.render(warm); Thread.sleep(320);   // let the line animation settle
+        PreviewRenderer ap = new PreviewRenderer(480, 270, 3); FrostCore.render(ap); ap.save("/tmp/preview/10_spotify_hud.png");
+        FrostCore.settings.spotifyExpanded = false;
+        PreviewRenderer ap2 = new PreviewRenderer(480, 270, 3); FrostCore.render(ap2); ap2.save("/tmp/preview/10b_spotify_min.png");
+        FrostCore.settings.spotifyExpanded = true;
+        FrostCore.settings.spotifySource = 0; FrostMenu m3 = new FrostMenu(false);
+        PreviewRenderer p0 = new PreviewRenderer(480, 270, 3); m3.render(p0, 0, 0);
+        click(m3, m3.tabBounds("Apps")); shot(m3, "11_apps", 0, 0);
+        click(m3, m3.bounds("Spotify HUD")); shot(m3, "12_spotify_settings", 0, 0);
+        click(m3, m3.bounds("Back")); click(m3, m3.bounds("Discord Presence")); FrostCore.settings.discordClientId = "1234567890123456789"; shot(m3, "13_discord_settings", 0, 0);
+        // ---- orbiting lyrics: camera slowly turns while lines spawn and drift around the player
+        java.nio.file.Path od = Files.createTempDirectory("forbit");
+        Files.writeString(od.resolve("spotify.properties"), "refresh_token=abc\n");
+        FakeHttp oh = new FakeHttp();
+        String lrc = "[01:20.00]Snow falls on the quiet town\\n[01:22.00]Lanterns glowing through the night\\n[01:24.00]Every step leaves a trace of light\\n[01:26.00]The wind is humming our old song\\n[01:28.00]And the stars are coming down\\n[01:30.00]Hold on to the winter air";
+        oh.handler = (mth, url, hd, body) -> {
+            if (url.contains("accounts.spotify.com")) return FakeHttp.json(200, "{\"access_token\":\"tok\",\"expires_in\":3600}");
+            if (url.contains("currently-playing")) return FakeHttp.json(200, "{\"is_playing\":true,\"progress_ms\":80000,\"currently_playing_type\":\"track\",\"item\":{\"id\":\"o1\",\"name\":\"Midnight Snowfall\",\"duration_ms\":215000,\"artists\":[{\"name\":\"Frost Band\"}]}}");
+            if (url.contains("lrclib.net")) return FakeHttp.json(200, "{\"syncedLyrics\":\"" + lrc + "\"}");
+            return FakeHttp.json(404, "{}");
+        };
+        FrostCore.http = oh; FrostCore.init(od, x -> {});
+        FrostCore.settings.spotifySource = 1; FrostCore.settings.spotifyClientId = "cid"; FrostCore.settings.lyricsEnabled = true; FrostCore.settings.lyricsStyle = 1; FrostCore.settings.lyricsOrbitSpeed = 8;
+        FrostCore.settings.crosshairEnabled = true; FrostCore.element("crosshair").enabled = true; FrostCore.settings.spotifyEnabled = false;
+        FrostCore.element("lyrics").enabled = true; FrostCore.state.inWorld = true;
+        FrostCore.spotify.pollOnce(); FrostCore.lyrics.request(FrostCore.spotify.nowPlaying()); Thread.sleep(500);
+        long ob = System.currentTimeMillis();
+        for (int k = 0; k <= 9; k++) {                                   // 9 seconds of play time in 1s steps, camera turning right 8 deg/step
+            FrostCore.state.yaw = 0; FrostCore.state.pitch = 0;
+            PreviewRenderer step = new PreviewRenderer(480, 270, 1); FrostCore.element("lyrics").render(step, ob + k * 1000L);
+        }
+        FrostCore.state.yaw = 0; FrostCore.state.pitch = 0;
+        PreviewRenderer orb = new PreviewRenderer(480, 270, 3); FrostCore.element("lyrics").render(orb, ob + 9000); FrostCore.element("crosshair").render(orb, ob + 9000);
+        orb.save("/tmp/preview/14_orbit.png");
+        FrostCore.http = new dev.frost.net.UrlTransport();
         System.out.println("ok");
     }
 }

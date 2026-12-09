@@ -42,7 +42,7 @@ public class MenuSelfTest {
         Rec r = draw(m);
 
         // ---- shell: sidebar, header, search
-        check("sidebar lists every page", has(r, "Home") && has(r, "Combat") && has(r, "HUD") && has(r, "Payments") && has(r, "Stats") && has(r, "About"));
+        check("sidebar lists every page", has(r, "Home") && has(r, "Combat") && has(r, "HUD") && has(r, "Apps") && has(r, "Payments") && has(r, "Stats") && has(r, "About"));
         check("sidebar has logo, version and section labels", has(r, "Frost Client") && has(r, "Version 0.4") && has(r, "MODULES") && has(r, "CLIENT"));
         check("header shows title + search placeholder", has(r, "Search for"));
         check("starts on Home", m.pageName().equals("Home"));
@@ -52,7 +52,7 @@ public class MenuSelfTest {
         check("panel is centered", pb[0] == (400 - pb[2]) / 2);
 
         // ---- Home dashboard
-        check("home shows greeting + dashboard cards", has(r, "Good ") && has(r, "MODULES") && has(r, "ACTIVE") && has(r, "TODAY") && has(r, "PAYMENTS") && has(r, "of 10 active"));
+        check("home shows greeting + dashboard cards", has(r, "Good ") && has(r, "MODULES") && has(r, "ACTIVE") && has(r, "TODAY") && has(r, "PAYMENTS") && has(r, "of 13 active"));
         check("home draws big FPS number scaled", r.scales.contains(1.9f));
         click(m, m.toggleBounds("FPS Counter"));
         check("home toggle flips FPS counter + element", !s.fpsEnabled && !FrostCore.element("fps").enabled);
@@ -136,6 +136,84 @@ public class MenuSelfTest {
         int[] warn = m.bounds("Warn below (%)");
         m.mousePressed(warn[0] + warn[2], warn[1] + 14, 0); m.mouseReleased();
         check("armor warn slider steps of 5", s.armorWarnPercent == 50);
+
+        // ---- Apps page: Spotify, Lyrics, Discord + text fields
+        check("charFor: letters, shift, digits, punctuation", FrostMenu.charFor(65, 0) == 'a' && FrostMenu.charFor(65, 1) == 'A' && FrostMenu.charFor(49, 0) == '1'
+            && FrostMenu.charFor(49, 1) == '!' && FrostMenu.charFor(91, 1) == '{' && FrostMenu.charFor(93, 1) == '}' && FrostMenu.charFor(45, 0) == '-'
+            && FrostMenu.charFor(32, 0) == ' ' && FrostMenu.charFor(256, 0) == 0 && FrostMenu.charFor(290, 0) == 0);
+        click(m, m.tabBounds("Apps")); r = draw(m);
+        check("apps page: three cards", m.pageName().equals("Apps") && has(r, "Spotify HUD") && has(r, "Lyrics") && has(r, "Discord Presence"));
+        click(m, m.toggleBounds("Spotify HUD")); click(m, m.toggleBounds("Lyrics")); click(m, m.toggleBounds("Discord Presence"));
+        check("app switches flip settings and elements", s.spotifyEnabled && FrostCore.element("spotify").enabled && s.lyricsEnabled && FrostCore.element("lyrics").enabled && s.discordEnabled);
+        click(m, m.bounds("Spotify HUD")); r = draw(m);
+        check("spotify settings (automatic): no login needed", has(r, "Spotify HUD settings") && has(r, "Status:") && has(r, "Automatic") && has(r, "Web API") && has(r, "Expanded")
+            && has(r, "Automatic: reads the Spotify app") && !has(r, "Connect Spotify") && !has(r, "Client ID"));
+        int[] src = m.bounds("Source"); m.mousePressed(src[0] + src[2] * 3 / 4, src[1] + 4, 0); m.mouseReleased(); r = draw(m);
+        check("choosing Web API reveals the login setup", s.spotifySource == 1 && has(r, "Client ID") && has(r, "Connect Spotify") && has(r, "Disconnect")
+            && has(r, "1. developer.spotify.com") && has(r, "2. Redirect URI: http://127.0.0.1") && has(r, "3. Add your account") && has(r, "4. Paste") && !has(r, "Automatic: reads"));
+        s.spotifyClientId = "";
+        click(m, m.bounds("Connect Spotify")); r = draw(m);
+        check("connect without a client id explains what to do", has(r, "Status: Paste your Client ID first"));
+        click(m, m.bounds("spotify-id"));
+        m.key(65); m.key(66); m.key(49); m.key(50);
+        check("typing goes into the focused field", s.spotifyClientId.equals("ab12") && m.key(65) == FrostMenu.KeyResult.NONE && s.spotifyClientId.equals("ab12a"));
+        m.key(32); check("spaces are ignored in ID fields", s.spotifyClientId.equals("ab12a"));
+        m.key(259); m.key(259); check("backspace removes characters", s.spotifyClientId.equals("ab1"));
+        for (int i = 0; i < 5; i++) m.key(259);
+        check("backspace on empty is safe", s.spotifyClientId.isEmpty());
+        FrostCore.clipboard = () -> "  0123456789abcdef\n0123456789abcdef  ";
+        m.key(86, 2);
+        check("Ctrl+V pastes, stripping spaces and newlines", s.spotifyClientId.equals("0123456789abcdef0123456789abcdef"));
+        FrostCore.clipboard = () -> "z".repeat(200); m.key(86, 2);
+        check("paste is capped at the field limit", s.spotifyClientId.length() == 64);
+        FrostCore.clipboard = () -> "";
+        s.spotifyClientId = "0123456789abcdef0123456789abcdef";
+        check("ESC unfocuses the field instead of closing", m.key(256) == FrostMenu.KeyResult.NONE && m.key(65) == FrostMenu.KeyResult.NONE && s.spotifyClientId.length() == 32);
+        click(m, m.bounds("spotify-id")); click(m, m.bounds("Layout"));
+        check("clicking elsewhere unfocuses the field", m.key(65) == FrostMenu.KeyResult.NONE && s.spotifyClientId.length() == 32);
+        int[] lay = m.bounds("Layout");
+        m.mousePressed(lay[0] + lay[2] * 3 / 4, lay[1] + 4, 0); m.mouseReleased();
+        check("layout: minimal", !s.spotifyExpanded);
+        m.mousePressed(lay[0] + 4, lay[1] + 4, 0); m.mouseReleased();
+        check("layout: expanded", s.spotifyExpanded);
+        int[] ssz = m.bounds("Size"); m.mousePressed(ssz[0] + ssz[2], ssz[1] + 14, 0); m.mouseReleased();
+        check("spotify size slider", Math.abs(s.spotifyScale - 3.0f) < 1e-6); s.spotifyScale = 1f;
+        click(m, m.bounds("Back")); click(m, m.bounds("Lyrics")); r = draw(m);
+        check("lyrics settings", has(r, "Lyrics settings") && has(r, "Status:") && has(r, "Stack") && has(r, "Orbit") && has(r, "1 line") && has(r, "Orbit speed (deg/s)")
+            && has(r, "Sync offset (ms)") && has(r, "Uses the song from the Spotify HUD"));
+        int[] sty = m.bounds("Style"); m.mousePressed(sty[0] + sty[2] - 4, sty[1] + 4, 0); m.mouseReleased();
+        check("lyrics style: orbit", s.lyricsStyle == 1);
+        int[] osp = m.bounds("Orbit speed (deg/s)"); m.mousePressed(osp[0] + osp[2], osp[1] + 14, 0); m.mouseReleased();
+        check("orbit speed up to 90 deg/s", s.lyricsOrbitSpeed == 90);
+        m.mousePressed(sty[0] + 4, sty[1] + 4, 0); m.mouseReleased();
+        check("lyrics style: stack", s.lyricsStyle == 0);
+        int[] off = m.bounds("Sync offset (ms)");
+        m.mousePressed(off[0] + off[2], off[1] + 14, 0); m.mouseReleased();
+        check("sync offset max +2000 ms", s.lyricsOffsetMs == 2000);
+        m.mousePressed(off[0] + off[2] / 2, off[1] + 14, 0); m.mouseDragged(off[0] - 30, off[1] + 14); m.mouseReleased();
+        check("sync offset min -2000 ms", s.lyricsOffsetMs == -2000);
+        int[] ln = m.bounds("Lines"); m.mousePressed(ln[0] + 4, ln[1] + 4, 0); m.mouseReleased();
+        check("lyrics lines: 1", s.lyricsLines == 1);
+        m.mousePressed(ln[0] + ln[2] - 4, ln[1] + 4, 0); m.mouseReleased();
+        check("lyrics lines: 3", s.lyricsLines == 3);
+        click(m, m.bounds("Back")); click(m, m.bounds("Discord Presence")); r = draw(m);
+        check("discord settings", has(r, "Discord Presence settings") && has(r, "Application ID") && has(r, "Top line") && has(r, "Bottom line") && has(r, "Image key or URL")
+            && has(r, "Show server address") && has(r, "Show current song") && has(r, "Variables:") && has(r, "Create an app at discord.com"));
+        check("discord: server + song are off by default (privacy)", !s.discordShowServer && !s.discordShowSong);
+        click(m, m.toggleBounds("Show server address")); click(m, m.toggleBounds("Show current song"));
+        check("discord privacy toggles", s.discordShowServer && s.discordShowSong);
+        click(m, m.bounds("discord-details"));
+        for (int i = 0; i < 20; i++) m.key(259);
+        m.key(72, 1); m.key(73, 0); m.key(91, 1);
+        check("shifted typing builds text (Hi{)", s.discordDetails.equals("Hi{"));
+        m.key(93, 1); m.key(65, 1);
+        check("braces and capitals", s.discordDetails.equals("Hi{}A"));
+        m.key(256);
+        click(m, m.bounds("discord-id")); FrostCore.clipboard = () -> "1234567890123456789"; m.key(86, 2); m.key(256);
+        check("discord application id pasted", s.discordClientId.equals("1234567890123456789"));
+        FrostCore.clipboard = () -> "";
+        click(m, m.bounds("Back"));
+        s.discordDetails = "Playing Minecraft"; s.spotifyEnabled = false; s.lyricsEnabled = false; s.discordEnabled = false; s.discordShowServer = false; s.discordShowSong = false; s.spotifySource = 0;
 
         // ---- Payments page
         click(m, m.tabBounds("Payments")); r = draw(m);
@@ -234,7 +312,7 @@ public class MenuSelfTest {
 
         // ---- fits on small screens (GUI scale 4 on 1080p = 480x270)
         boolean fits = true;
-        for (String p : new String[]{"Home", "Combat", "HUD", "Payments", "Stats", "About"}) {
+        for (String p : new String[]{"Home", "Combat", "HUD", "Apps", "Payments", "Stats", "About"}) {
             FrostMenu mm = new FrostMenu(false);
             Rec small = new Rec(480, 270); mm.render(small, 0, 0);
             mm.mousePressed(cx(mm.tabBounds(p)), cy(mm.tabBounds(p)), 0); mm.mouseReleased();
@@ -243,15 +321,18 @@ public class MenuSelfTest {
             boolean ok = pn[1] >= 0 && pn[1] + pn[3] <= 270 && mm.contentBottom() <= pn[1] + pn[3] - 4;
             if (!ok) { fits = false; System.out.println("  does not fit: " + p + " bottom=" + mm.contentBottom() + " panel=" + Arrays.toString(pn)); }
         }
-        for (String[] pm : new String[][]{{"Combat", "Crosshair"}, {"Combat", "Armor Status"}, {"HUD", "FPS Counter"}, {"Payments", "Payment Popups"}}) {
+        for (int srcMode = 0; srcMode <= 1; srcMode++) { s.spotifySource = srcMode;
+        for (String[] pm : new String[][]{{"Combat", "Crosshair"}, {"Combat", "Armor Status"}, {"HUD", "FPS Counter"}, {"Apps", "Spotify HUD"}, {"Apps", "Lyrics"}, {"Apps", "Discord Presence"}, {"Payments", "Payment Popups"}}) {
             FrostMenu mm = new FrostMenu(false);
             Rec small = new Rec(480, 270); mm.render(small, 0, 0);
             mm.mousePressed(cx(mm.tabBounds(pm[0])), cy(mm.tabBounds(pm[0])), 0); mm.mouseReleased(); mm.render(new Rec(480, 270), 0, 0);
             mm.mousePressed(cx(mm.bounds(pm[1])), cy(mm.bounds(pm[1])), 0); mm.mouseReleased(); mm.render(new Rec(480, 270), 0, 0);
             int[] pn = mm.panelBounds();
             boolean ok = mm.selectedModule().equals(pm[1]) && pn[1] + pn[3] <= 270 && mm.contentBottom() <= pn[1] + pn[3] - 4;
-            if (!ok) { fits = false; System.out.println("  detail does not fit: " + pm[1] + " bottom=" + mm.contentBottom() + " panel=" + Arrays.toString(pn)); }
+            if (!ok) { fits = false; System.out.println("  detail does not fit (source " + srcMode + "): " + pm[1] + " bottom=" + mm.contentBottom() + " panel=" + Arrays.toString(pn)); }
         }
+        }
+        s.spotifySource = 0;
         check("every page and settings page fits inside the panel on 480x270", fits);
 
         // ---- opening animation

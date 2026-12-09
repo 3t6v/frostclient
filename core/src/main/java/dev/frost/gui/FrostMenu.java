@@ -24,7 +24,7 @@ public final class FrostMenu {
     public enum KeyResult { NONE, CLOSE }
 
     // ---- frost palette (glass over the game, icy blue accent)
-    static final int DIM = 0xA8040810, PANEL = 0xE80B1220, SIDEBAR = 0xF006101C, CARD = 0xB0111B2E, CARD_HI = 0xB8182640,
+    static final int DIM = 0xA8040810, PANEL = 0xF40B1220, SIDEBAR = 0xF006101C, CARD = 0xB0111B2E, CARD_HI = 0xB8182640,
         BORDER = 0x40A9C9F0, ACCENT = 0xFF7CC4FF, ACCENT_ON = 0xFF5CA8FF, ACCENT_DIM = 0xFF3F7DB5,
         SEL_FILL = 0xB8182E52, SEL_BORDER = 0xFF5C9DE0, TEXT = 0xFFEFF6FF, MUTED = 0xFF8497B5, OFF = 0xFF303B52,
         ON_TEXT = 0xFF08121F, GREEN = 0xFF7CFFB2, RED = 0xFFFF6B6B, WELL = 0xFF0A1222, PILL = 0x30FFFFFF;
@@ -34,6 +34,7 @@ public final class FrostMenu {
         HOME("Home", "home", "Everything at a glance"),
         COMBAT("Combat", "combat", "Aim, track and read the fight"),
         HUD("HUD", "hud", "Overlays you can move and resize"),
+        APPS("Apps", "apps", "Spotify, lyrics and Discord"),
         PAYMENTS("Payments", "payments", "Popups for payments in your chat"),
         STATS("Stats", "stats", "Your observed gambling results"),
         ABOUT("About", "about", "About Frost Client");
@@ -42,14 +43,14 @@ public final class FrostMenu {
     }
 
     /** Sidebar rows: pages and section labels, in order. */
-    private static final Object[] NAV = {Page.HOME, "MODULES", Page.COMBAT, Page.HUD, Page.PAYMENTS, "CLIENT", Page.STATS, Page.ABOUT};
+    private static final Object[] NAV = {Page.HOME, "MODULES", Page.COMBAT, Page.HUD, Page.APPS, Page.PAYMENTS, "CLIENT", Page.STATS, Page.ABOUT};
     private static final String[] HOME_ACTIVE = {"FPS Counter", "Keystrokes", "Crosshair", "Payment Popups"};
 
     static int ty(int y, int h) { return y + (h - 9) / 2; }   // top of a 9px text line centered in a row
 
     // ------------------------------------------------------------------ widgets
     abstract static class Widget {
-        final String label; int x, y, w, h = 20;
+        final String label; int x, y, w, h = 20; int span = 1;
         Widget(String label) { this.label = label; }
         abstract void render(Renderer r, boolean hover, float dt);
         void press(int mx, int my) {}
@@ -165,9 +166,26 @@ public final class FrostMenu {
         }
     }
 
+    /** Single-line text box: click to focus, type, Backspace, Ctrl+V to paste. Spans the full width. */
+    static final class TextField extends Widget {
+        final String caption; final Supplier<String> get; final Consumer<String> set; final int maxLen; boolean focused; boolean noSpaces;
+        TextField(String key, String caption, Supplier<String> g, Consumer<String> s, int maxLen) {
+            super(key); this.caption = caption; get = g; set = s; this.maxLen = maxLen; h = 22; span = 2;
+        }
+        void render(Renderer r, boolean hover, float dt) {
+            Draw.card(r, x, y, w, h, 6, WELL, focused ? ACCENT : (hover ? ACCENT_DIM : BORDER));
+            r.text(caption, x + 8, ty(y, h), MUTED, false);
+            int vx = x + 8 + r.textWidth(caption) + 8;
+            String v = get.get();
+            String shown = v + (focused && (System.currentTimeMillis() / 500) % 2 == 0 ? "|" : "");
+            if (v.isEmpty() && !focused) r.text("not set", vx, ty(y, h), 0xFF4D5C78, false);
+            else r.text(Draw.fit(r, shown, x + w - 8 - vx), vx, ty(y, h), TEXT, false);
+        }
+    }
+
     static final class Label extends Widget {
         final Supplier<String> text; final int color;
-        Label(String key, Supplier<String> t, int color) { super(key); text = t; this.color = color; h = 12; }
+        Label(String key, Supplier<String> t, int color) { super(key); text = t; this.color = color; h = 12; span = 2; }
         void render(Renderer r, boolean hover, float dt) { r.text(Draw.fit(r, text.get(), w - 4), x + 2, y + 1, color, false); }
         boolean contains(int mx, int my) { return false; }
     }
@@ -398,6 +416,7 @@ public final class FrostMenu {
     private Module detail;                  // module whose settings page is open (null = card grid)
     private String query = "";
     private boolean searchFocus = false;
+    private TextField field;                // focused text field on a settings page, if any
     private boolean editing = false;
     private final boolean animate;
     private final long openedAt = System.currentTimeMillis();
@@ -480,6 +499,50 @@ public final class FrostMenu {
         modules.add(new Module("Ping", "Server latency", Page.HUD,
             () -> s.pingEnabled, v -> { s.pingEnabled = v; toggleElement("ping", v); },
             () -> List.of(new Slider("Size", 0.5, 3.0, 0.1, () -> (double) s.pingScale, v -> s.pingScale = v.floatValue()))));
+        modules.add(new Module("Spotify HUD", "Now-playing card", Page.APPS,
+            () -> s.spotifyEnabled, v -> { s.spotifyEnabled = v; toggleElement("spotify", v); },
+            () -> {
+                List<Widget> w = new ArrayList<>();
+                w.add(new Label("spotify-status", () -> "Status: " + FrostCore.music().message(), TEXT));
+                w.add(new Segmented("Source", new String[]{"Automatic", "Web API"}, () -> s.spotifySource, v -> { s.spotifySource = v; rebuild(); }));
+                w.add(new Segmented("Layout", new String[]{"Expanded", "Minimal"}, () -> s.spotifyExpanded ? 0 : 1, v -> s.spotifyExpanded = v == 0));
+                w.add(new Slider("Size", 0.5, 3.0, 0.1, () -> (double) s.spotifyScale, v -> s.spotifyScale = v.floatValue()));
+                if (s.spotifySource == 0) {
+                    w.add(new Label("spotify-auto-1", () -> "Automatic: reads the Spotify app on this PC. No login needed.", MUTED));
+                    w.add(new Label("spotify-auto-2", () -> "Just open Spotify and play a song.", MUTED));
+                } else {
+                    w.add(idField(new TextField("spotify-id", "Client ID", () -> s.spotifyClientId, v -> s.spotifyClientId = v.trim(), 64)));
+                    w.add(new Button("Connect Spotify", () -> FrostCore.spotify.startAuth(FrostCore.urlOpener)));
+                    w.add(new Button("Disconnect", () -> FrostCore.spotify.disconnect()));
+                    w.add(new Label("spotify-1", () -> "1. developer.spotify.com/dashboard: create an app.", MUTED));
+                    w.add(new Label("spotify-2", () -> "2. Redirect URI: " + dev.frost.spotify.SpotifyService.REDIRECT, MUTED));
+                    w.add(new Label("spotify-3", () -> "3. Add your account under User management.", MUTED));
+                    w.add(new Label("spotify-4", () -> "4. Paste the Client ID above, then press Connect.", MUTED));
+                }
+                return w;
+            }));
+        modules.add(new Module("Lyrics", "Synced lyrics", Page.APPS,
+            () -> s.lyricsEnabled, v -> { s.lyricsEnabled = v; toggleElement("lyrics", v); },
+            () -> List.of(
+                new Label("lyrics-status", () -> "Status: " + (FrostCore.lyrics == null ? "-" : FrostCore.lyrics.current().status()), TEXT),
+                new Segmented("Style", new String[]{"Stack", "Orbit"}, () -> s.lyricsStyle, v -> s.lyricsStyle = v),
+                new Segmented("Lines", new String[]{"1 line", "3 lines"}, () -> s.lyricsLines <= 1 ? 0 : 1, v -> s.lyricsLines = v == 0 ? 1 : 3),
+                new Slider("Size", 0.5, 3.0, 0.1, () -> (double) s.lyricsScale, v -> s.lyricsScale = v.floatValue()),
+                new Slider("Orbit speed (deg/s)", 0, 90, 5, () -> (double) s.lyricsOrbitSpeed, v -> s.lyricsOrbitSpeed = (int) Math.round(v)),
+                new Slider("Sync offset (ms)", -2000, 2000, 100, () -> (double) s.lyricsOffsetMs, v -> s.lyricsOffsetMs = (int) Math.round(v)),
+                new Label("lyrics-1", () -> "Uses the song from the Spotify HUD. Lyrics come from LRCLIB.", MUTED))));
+        modules.add(new Module("Discord Presence", "Rich Presence", Page.APPS,
+            () -> s.discordEnabled, v -> s.discordEnabled = v,
+            () -> List.of(
+                new Label("discord-status", () -> "Status: " + FrostCore.discord.status(), TEXT),
+                idField(new TextField("discord-id", "Application ID", () -> s.discordClientId, v -> s.discordClientId = v.trim(), 32)),
+                new TextField("discord-details", "Top line", () -> s.discordDetails, v -> s.discordDetails = v, 60),
+                new TextField("discord-state", "Bottom line", () -> s.discordState, v -> s.discordState = v, 60),
+                new TextField("discord-image", "Image key or URL", () -> s.discordImage, v -> s.discordImage = v, 120),
+                new Toggle("Show server address", () -> s.discordShowServer, v -> s.discordShowServer = v),
+                new Toggle("Show current song", () -> s.discordShowSong, v -> s.discordShowSong = v),
+                new Label("discord-1", () -> "Variables: {status} {mode} {song}. Hidden unless enabled above.", MUTED),
+                new Label("discord-2", () -> "Create an app at discord.com/developers and paste its ID.", MUTED))));
         modules.add(new Module("Payment Popups", "Name, amount, game", Page.PAYMENTS,
             () -> s.notificationsEnabled, v -> s.notificationsEnabled = v,
             () -> List.of(
@@ -496,6 +559,8 @@ public final class FrostMenu {
                 }))));
         rebuild();
     }
+
+    private static TextField idField(TextField f) { f.noSpaces = true; return f; }
 
     private static void preset(Settings s, int style, int size, int thick, int gap, boolean outline, boolean dot, int color) {
         s.crosshairStyle = style; s.crosshairSize = size; s.crosshairThickness = thick; s.crosshairGap = gap;
@@ -524,7 +589,7 @@ public final class FrostMenu {
 
     private void rebuild() {
         sections = new ArrayList<>();
-        homeCards = null; homeWidgets.clear(); dragging = null;
+        homeCards = null; homeWidgets.clear(); dragging = null; field = null;
         if (!query.isEmpty()) {
             List<Widget> hits = new ArrayList<>();
             String q = query.toLowerCase();
@@ -541,7 +606,7 @@ public final class FrostMenu {
                 homeWidgets.add(new Link("View", () -> { page = Page.STATS; detail = null; rebuild(); }));
                 homeWidgets.add(new Link("Customize", () -> setEditing(true)));
             }
-            case COMBAT, HUD, PAYMENTS -> {
+            case COMBAT, HUD, APPS, PAYMENTS -> {
                 if (detail != null && detail.page == page) {
                     final Module d = detail;
                     sections.add(new Section(List.of(new Link("Back", () -> { detail = null; rebuild(); }, true)), 1));
@@ -619,14 +684,15 @@ public final class FrostMenu {
         for (Section s : sections) {
             int cols = s.cols, gap = 6, colW = (cw - gap * (cols - 1)) / cols, i = 0;
             while (i < s.ws.size()) {
-                int rowH = 0;
-                for (int c = 0; c < cols && i + c < s.ws.size(); c++) {
-                    Widget w = s.ws.get(i + c);
+                Widget first = s.ws.get(i);
+                if (cols == 1 || first.span >= cols) { first.x = cx; first.y = y; first.w = cw; y += first.h + 4; i++; continue; }
+                int rowH = 0, c = 0;
+                while (c < cols && i < s.ws.size() && s.ws.get(i).span < cols) {
+                    Widget w = s.ws.get(i);
                     w.x = cx + c * (colW + gap); w.y = y; w.w = colW;
-                    rowH = Math.max(rowH, w.h);
+                    rowH = Math.max(rowH, w.h); c++; i++;
                 }
                 y += rowH + 4;
-                i += cols;
             }
             y += 4;
         }
@@ -690,7 +756,7 @@ public final class FrostMenu {
         String shown = placeholder ? "Search for a module" : query + (searchFocus && (now / 500) % 2 == 0 ? "|" : "");
         r.text(Draw.fit(r, shown, sb[2] - 28), sb[0] + 20, ty(sb[1], sb[3]), placeholder ? MUTED : TEXT, false);
 
-        for (Widget w : allWidgets()) w.render(r, w.contains(mx, my), dt);
+        for (Widget w : allWidgets()) { if (w instanceof TextField tf) tf.focused = tf == field; w.render(r, w.contains(mx, my), dt); }
     }
 
     private int[] searchBox() { return new int[]{px + pw - 10 - 128, py + 10, 128, 20}; }
@@ -735,6 +801,7 @@ public final class FrostMenu {
         if (lastR == null || button != 0) return false;
         layout(lastR);
         if (editing) return editor.press(lastR, mx, my);
+        field = null;
         int[] sb = searchBox();
         searchFocus = mx >= sb[0] && mx <= sb[0] + sb[2] && my >= sb[1] && my < sb[1] + sb[3];
         if (searchFocus) return true;
@@ -750,7 +817,7 @@ public final class FrostMenu {
         List<Widget> all = allWidgets();
         for (int i = all.size() - 1; i >= 0; i--) {
             Widget w = all.get(i);
-            if (w.contains(mx, my)) { dragging = w; w.press(mx, my); return true; }
+            if (w.contains(mx, my)) { dragging = w; w.press(mx, my); if (w instanceof TextField tf) field = tf; return true; }
         }
         return false;
     }
@@ -767,19 +834,53 @@ public final class FrostMenu {
         dragging = null;
     }
 
-    /** GLFW key code in; letters/digits/space/backspace type into the search box when it is focused. */
-    public KeyResult key(int code) {
+    /** US-layout character for a GLFW key code (0 if it is not a printable key). mods: 1 = Shift. */
+    public static char charFor(int code, int mods) {
+        boolean shift = (mods & 1) != 0;
+        if (code >= 65 && code <= 90) return (char) (shift ? code : code + 32);
+        if (code >= 48 && code <= 57) return shift ? ")!@#$%^&*(".charAt(code - 48) : (char) code;
+        switch (code) {
+            case 32: return ' ';
+            case 45: return shift ? '_' : '-';   case 61: return shift ? '+' : '=';
+            case 46: return shift ? '>' : '.';   case 44: return shift ? '<' : ',';
+            case 47: return shift ? '?' : '/';   case 59: return shift ? ':' : ';';
+            case 39: return shift ? '"' : '\'';  case 91: return shift ? '{' : '[';
+            case 93: return shift ? '}' : ']';   case 92: return shift ? '|' : '\\';
+            default: return 0;
+        }
+    }
+
+    private static String clean(String pasted, int max) {
+        if (pasted == null) return "";
+        String t = pasted.replaceAll("[\\p{Cntrl}]", "").trim();
+        return t.length() > max ? t.substring(0, max) : t;
+    }
+
+    public KeyResult key(int code) { return key(code, 0); }
+
+    /** GLFW key code + modifier bits (1 Shift, 2 Ctrl, 8 Super). Typing goes to the focused text field or the search box. */
+    public KeyResult key(int code, int mods) {
         if (editing) {
             if (code == 256) setEditing(false);
+            return KeyResult.NONE;
+        }
+        boolean paste = code == 86 && ((mods & 2) != 0 || (mods & 8) != 0);
+        if (field != null) {
+            if (code == 256 || code == 257 || code == 335) { field = null; return KeyResult.NONE; }
+            String v = field.get.get();
+            if (code == 259) { if (!v.isEmpty()) field.set.accept(v.substring(0, v.length() - 1)); return KeyResult.NONE; }
+            if (paste) { String add = FrostCore.clipboard.get(); if (field.noSpaces && add != null) add = add.replaceAll("\\s+", ""); field.set.accept(clean(v + add, field.maxLen)); return KeyResult.NONE; }
+            char c = charFor(code, mods);
+            if (c == ' ' && field.noSpaces) c = 0;
+            if (c != 0 && v.length() < field.maxLen) field.set.accept(v + c);
             return KeyResult.NONE;
         }
         if (searchFocus) {
             if (code == 256) { if (!query.isEmpty()) { query = ""; rebuild(); } else searchFocus = false; return KeyResult.NONE; }
             if (code == 257) { searchFocus = false; return KeyResult.NONE; }
             if (code == 259) { if (!query.isEmpty()) { query = query.substring(0, query.length() - 1); rebuild(); } return KeyResult.NONE; }
-            char c = 0;
-            if (code >= 65 && code <= 90) c = (char) (code + 32);
-            else if ((code >= 48 && code <= 57) || code == 32) c = (char) code;
+            if (paste) { query = clean(query + FrostCore.clipboard.get(), 24); rebuild(); return KeyResult.NONE; }
+            char c = charFor(code, mods);
             if (c != 0 && query.length() < 24) { query += c; rebuild(); }
             return KeyResult.NONE;
         }

@@ -54,6 +54,27 @@ public final class Icons {
                 r.line(cx, cy + s * 0.15f, cx + s * 0.55f, cy - s * 0.45f, t, c);
                 r.dot(cx, cy + s * 0.15f, 1f, c);
             }
+            case "music" -> {
+                r.line(cx + s * 0.35f, cy - s * 0.8f, cx + s * 0.35f, cy + s * 0.45f, t, c);
+                r.line(cx + s * 0.35f, cy - s * 0.8f, cx - s * 0.55f, cy - s * 0.55f, t, c);
+                r.line(cx - s * 0.55f, cy - s * 0.55f, cx - s * 0.55f, cy + s * 0.65f, t, c);
+                r.dot(cx - s * 0.8f, cy + s * 0.65f, s * 0.38f, c); r.dot(cx + s * 0.1f, cy + s * 0.5f, s * 0.38f, c);
+            }
+            case "play" -> {
+                r.line(cx - s * 0.5f, cy - s * 0.7f, cx - s * 0.5f, cy + s * 0.7f, t, c);
+                r.line(cx - s * 0.5f, cy - s * 0.7f, cx + s * 0.7f, cy, t, c);
+                r.line(cx - s * 0.5f, cy + s * 0.7f, cx + s * 0.7f, cy, t, c);
+            }
+            case "pause" -> {
+                r.roundRect(Math.round(cx - s * 0.6f), Math.round(cy - s * 0.7f), 2, Math.round(s * 1.4f), 1, c);
+                r.roundRect(Math.round(cx + s * 0.35f), Math.round(cy - s * 0.7f), 2, Math.round(s * 1.4f), 1, c);
+            }
+            case "apps" -> {
+                r.roundRect(Math.round(cx - s), Math.round(cy - s), Math.round(s * 0.85f), Math.round(s * 0.85f), 2, c);
+                r.roundRect(Math.round(cx + s * 0.15f), Math.round(cy - s), Math.round(s * 0.85f), Math.round(s * 0.85f), 2, c);
+                r.roundRect(Math.round(cx - s), Math.round(cy + s * 0.15f), Math.round(s * 0.85f), Math.round(s * 0.85f), 2, c);
+                r.roundRect(Math.round(cx + s * 0.15f), Math.round(cy + s * 0.15f), Math.round(s * 0.85f), Math.round(s * 0.85f), 2, c);
+            }
             case "cursor" -> {
                 r.line(cx - s * 0.6f, cy - s * 0.8f, cx - s * 0.6f, cy + s * 0.6f, t, c);
                 r.line(cx - s * 0.6f, cy - s * 0.8f, cx + s * 0.7f, cy + s * 0.1f, t, c);

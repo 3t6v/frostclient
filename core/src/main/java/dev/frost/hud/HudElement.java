@@ -15,6 +15,9 @@ public abstract class HudElement {
     /** x < 0 means "stick to the right edge until the user drags it". */
     protected void resolveAutoRight(Renderer r) { if (x < 0) x = Math.max(0, r.width() - width(r) - 6); }
 
+    /** y < 0 means "stick to the bottom edge until the user drags it". */
+    protected void resolveAutoBottom(Renderer r) { if (y < 0) y = Math.max(0, r.height() - height(r) - 6); }
+
     public abstract int width(Renderer r);
     public abstract int height(Renderer r);
     public abstract void render(Renderer r, long nowMillis);
