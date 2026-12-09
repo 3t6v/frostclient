@@ -33,6 +33,12 @@ public class FrostFabric implements ClientModInitializer {
 
     @Override public void onInitializeClient() {
         FrostCore.init(FabricLoader.getInstance().getConfigDir().resolve("frostclient"), LOG::warn);
+        // Hooks the core needs from Minecraft: open links (Spotify login) and read the clipboard (paste into text fields).
+        FrostCore.urlOpener = url -> {
+            try { net.minecraft.util.Util.getOperatingSystem().open(java.net.URI.create(url)); }
+            catch (RuntimeException e) { LOG.warn("Could not open the browser", e); }
+        };
+        FrostCore.clipboard = () -> MinecraftClient.getInstance().keyboard.getClipboard();
 
         // System messages only: player chat is spoofable.
         ClientReceiveMessageEvents.GAME.register((msg, overlay) -> { if (!overlay) FrostCore.onSystemMessage(msg.getString()); });
@@ -49,6 +55,7 @@ public class FrostFabric implements ClientModInitializer {
                 FrostCore.pollMouse(GLFW.glfwGetMouseButton(h, GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS,
                     GLFW.glfwGetMouseButton(h, GLFW.GLFW_MOUSE_BUTTON_RIGHT) == GLFW.GLFW_PRESS, System.currentTimeMillis());
             }
+            if (mc.player != null) { FrostCore.state.yaw = mc.player.getYaw(); FrostCore.state.pitch = mc.player.getPitch(); }   // every frame: smooth orbiting lyrics
             FrostCore.onFrame(System.nanoTime());
             FrostCore.render(new YarnRenderer(ctx));
         });
@@ -78,6 +85,11 @@ public class FrostFabric implements ClientModInitializer {
         st.back = o.backKey.isPressed(); st.right = o.rightKey.isPressed();
         st.jump = o.jumpKey.isPressed(); st.sneak = o.sneakKey.isPressed();
         st.sprint = o.sprintKey.isPressed() || p.isSprinting();
+        st.multiplayer = !client.isInSingleplayer();
+        var server = client.getCurrentServerEntry();
+        st.server = server == null ? "" : server.address;
+        var gm = client.interactionManager == null ? null : client.interactionManager.getCurrentGameMode();
+        st.gameMode = gm == null ? "" : gm.name();
         var net = client.getNetworkHandler();
         var entry = net == null ? null : net.getPlayerListEntry(p.getUuid());
         st.pingMs = entry == null ? -1 : entry.getLatency();
